@@ -37,7 +37,9 @@ export const snippets = [
   // ...
   const intervalElapsed = yield* Effect.raceFirst(/* ... */);
   if (!intervalElapsed || Duration.toMillis(Duration.fromInputUnsafe(refreshInterval)) <= 0) return;
+
   if (!(yield* shouldRefreshOnInterval)) return;
+
   yield* Ref.set(recheckPendingRef, false);
   yield* refreshSemaphore.withPermits(1)(refreshOnInterval(!recheckPending));
 })`,
@@ -77,24 +79,6 @@ commitTransaction: async (connection) => {
       const retryAfterMillis: unknown = Reflect.get(current, "retryAfterMillis");
       return typeof retryAfterMillis === "number" ? retryAfterMillis : undefined;`,
     fixed: `if (Schema.is(CloudflareApiPaused)(current)) return current.retryAfterMillis;`,
-  },
-  {
-    id: 'as-any-four-times-in-two-lines',
-    project: 'alchemy',
-    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/domain/src/Story.ts#L814-L818
-    why: 'Four `as any` casts on a value already narrowed to object.',
-    slop: `const tag = typeof (value as any)._tag === "string" ? ((value as any)._tag as string) : undefined;
-if (depth > 1) return tag ?? "{…}";
-const fields = Object.keys(value)
-  .filter((key) => key !== "_tag")
-  .map((key) => \`\${key}: \${brief((value as any)[key], depth + 1)}\`);`,
-    fixed: `const HasTag = Schema.Struct({ _tag: Schema.String });
-// ...
-const tag = Schema.is(HasTag)(value) ? value._tag : undefined;
-// ...
-const fields = Object.entries(value)
-  .filter(([key]) => key !== "_tag")
-  .map(([key, field]) => \`\${key}: \${brief(field, depth + 1)}\`);`,
   },
   {
     id: 'detecting-interruption-with-a-regex',
@@ -169,26 +153,6 @@ const { region } = yield* AWSEnvironment.current as unknown as Effect.Effect<{
     fixed: `const { region } = yield* AWSEnvironment.current; // AWSEnvironment now shows up in R`,
   },
   {
-    id: 'narrows-with-in-then-casts-anyway',
-    project: 'alchemy',
-    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/aws/src/StepFunctions/Asl/simulate.ts#L72-L82
-    why: 'Narrows with `in`, then casts anyway. Twice.',
-    slop: `const errorNameOf = (failure: unknown): string => {
-  if (isFailStateFailure(failure)) return failure.error;
-  if (
-    typeof failure === "object" &&
-    failure !== null &&
-    "_tag" in failure &&
-    typeof (failure as { _tag: unknown })._tag === "string"
-  ) {
-    return (failure as { _tag: string })._tag;
-  }
-  return "States.TaskFailed";`,
-    fixed: `const HasTag = Schema.Struct({ _tag: Schema.String });
-// ...
-if (Schema.is(HasTag)(failure)) return failure._tag;`,
-  },
-  {
     id: 'try-catch-inside-an-effect-generator',
     project: 'distilled',
     // https://github.com/alchemy-run/distilled/blob/f0bcff8e57a4347fa0de39f2a8dac4dc8298cdf6/packages/aws/src/protocols/aws-json.ts#L179-L190
@@ -210,8 +174,8 @@ if (bodyText) {
 });
 // ...
 const body = bodyText
-  ? yield* Schema.decodeUnknownEffect(ErrorBody)(bodyText).pipe(
-      Effect.mapError(() => new ParseError({ message: \`Failed to parse error JSON body: \${errorBody(operation, bodyText)}\` })),
+  ? yield* Schema.decodeEffect(ErrorBody)(bodyText).pipe(
+      Effect.mapError((error) => new ParseError({ message: \`Failed to parse error JSON body: \${errorBody(operation, bodyText)} (\${error.message})\` })),
     )
   : {};`,
   },
@@ -243,31 +207,34 @@ const body = bodyText
   {
     id: 'if-else-if-ladder-on-tag',
     project: 't3code',
-    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/packages/provider-acp/src/server/adapter.ts#L7783-L7797
+    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/packages/provider-acp/src/server/adapter.ts#L7782-L7798
     why: 'An if/else ladder on _tag where Match.tag exists.',
-    slop: `if (event._tag === "ToolCallUpdated") {
-  yield* emitTool(context, event.toolCall, undefined, event.rawPayload);
-} else if (event._tag === "PlanUpdated") {
-  yield* emitPlan(context, event.payload, update.sessionUpdate !== "plan");
-} else if (event._tag === "NoticeReceived") {
-  yield* emitNotice(context, event);
-} else if (event._tag === "UnknownUpdate") {
-  yield* emitTool(context, {
-    // ...
-  });
-}`,
-    fixed: `yield* Match.value(event).pipe(
-  Match.tag("ToolCallUpdated", (e) => emitTool(context, e.toolCall, undefined, e.rawPayload)),
-  Match.tag("PlanUpdated", (e) => emitPlan(context, e.payload, update.sessionUpdate !== "plan")),
-  Match.tag("NoticeReceived", (e) => emitNotice(context, e)),
-  Match.tag("UnknownUpdate", (e) =>
-    emitTool(context, {
-      toolCallId: \`\${context.nativeTurnId}:unsupported:\${e.updateType}\`,
+    slop: `for (const event of parsed.events) {
+  if (event._tag === "ToolCallUpdated") {
+    yield* emitTool(context, event.toolCall, undefined, event.rawPayload);
+  } else if (event._tag === "PlanUpdated") {
+    yield* emitPlan(context, event.payload, update.sessionUpdate !== "plan");
+  } else if (event._tag === "NoticeReceived") {
+    yield* emitNotice(context, event);
+  } else if (event._tag === "UnknownUpdate") {
+    yield* emitTool(context, {
       // ...
-    }),
-  ),
-  Match.orElse(() => Effect.void),
-);`,
+    });
+  }
+}`,
+    fixed: `yield* Effect.forEach(parsed.events, (event) =>
+  Match.value(event).pipe(
+    Match.tag("ToolCallUpdated", (e) => emitTool(context, e.toolCall, undefined, e.rawPayload)),
+    Match.tag("PlanUpdated", (e) => emitPlan(context, e.payload, update.sessionUpdate !== "plan")),
+    Match.tag("NoticeReceived", (e) => emitNotice(context, e)),
+    Match.tag("UnknownUpdate", (e) =>
+      emitTool(context, {
+        toolCallId: \`\${context.nativeTurnId}:unsupported:\${e.updateType}\`,
+        // ...
+      }),
+    ),
+    Match.orElse(() => Effect.void),
+  ), { discard: true });`,
   },
   {
     id: 'instanceof-ladder-inside-catch',
@@ -355,13 +322,15 @@ deliver: () => Effect.succeed(Option.none<{ readonly runId: string }>()),`,
       }
       return baseUrl.toString();
     },`,
-    fixed: `function* (rawHttpBaseUrl: unknown): Effect.fn.Return<string, SshHttpBridgeError> {
-  const baseUrl = yield* Schema.decodeUnknownEffect(Schema.URLFromString)(rawHttpBaseUrl).pipe(
+    fixed: `function* (rawHttpBaseUrl: string): Effect.fn.Return<string, SshHttpBridgeError> {
+  const baseUrl = yield* Schema.decodeEffect(Schema.URLFromString)(rawHttpBaseUrl).pipe(
     Effect.mapError((cause) => new SshHttpBridgeError({ message: "Invalid SSH forwarded http base URL.", cause })),
   );
+
   if (!isLoopbackHostname(baseUrl.hostname)) {
     return yield* new SshHttpBridgeError({ message: "SSH desktop bridge only supports loopback forwarded URLs." });
   }
+
   return baseUrl.toString();
 },`,
   },
