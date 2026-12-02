@@ -216,35 +216,6 @@ const body = bodyText
   : {};`,
   },
   {
-    id: 'nested-ternary-on-tag-inside-maperror',
-    project: 't3code',
-    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/packages/source-control-github/src/server/GitHubCredentials.ts#L189-L200
-    why: 'Nested ternary on _tag, plus instanceof, instead of Match.',
-    slop: `Effect.mapError((error) =>
-  error._tag === "VcsProcessSpawnError" &&
-  error.cause instanceof PlatformError.PlatformError &&
-  error.cause.reason._tag === "NotFound"
-    ? new GitHubCliMissingError({ host })
-    : // gh exits non-zero with "no oauth token" when it has no login for the host.
-      error._tag === "VcsProcessExitError"
-      ? new GitHubNotSignedInError({ host, ...(account === undefined ? {} : { account }) })
-      : error._tag === "VcsProcessTimeoutError"
-        ? new GitHubCliTimeoutError({ host, timeoutMs: error.timeoutMs, cause: error })
-        : new GitHubCliFailedError({ host, cause: error }),
-),`,
-    fixed: `Effect.mapError((error) =>
-  Match.value(error).pipe(
-    Match.when(
-      { _tag: "VcsProcessSpawnError", cause: { reason: { _tag: "NotFound" } } },
-      () => new GitHubCliMissingError({ host }),
-    ),
-    Match.tag("VcsProcessExitError", () => new GitHubNotSignedInError({ host, ...(account === undefined ? {} : { account }) })),
-    Match.tag("VcsProcessTimeoutError", (e) => new GitHubCliTimeoutError({ host, timeoutMs: e.timeoutMs, cause: e })),
-    Match.orElse((cause) => new GitHubCliFailedError({ host, cause })),
-  ),
-),`,
-  },
-  {
     id: 'empty-generator-then-three-or-ed-tag-checks',
     project: 'executor',
     // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/packages/apps-next/src/RemoteMcp.ts#L1492-L1504
