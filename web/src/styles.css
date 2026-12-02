@@ -135,20 +135,25 @@ button:disabled {
   padding: 1rem;
   text-align: left;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .code {
   margin: 0;
   font-family: var(--mono);
-  font-size: clamp(0.8rem, 3.2vw, 1.1rem);
+  /* Fit the longest line (a monospace glyph is about 0.6em wide) without going below a readable size. */
+  font-size: clamp(0.75rem, calc((100cqi - 1.2rem) / (var(--cols, 40) * 0.6)), 1.1rem);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+/* A wrapped line continues two columns past its own indent instead of at the left edge. */
 .code .line {
   display: block;
   min-height: 1.5em;
+  padding-left: calc(var(--indent, 0) * 1ch + 2ch);
+  text-indent: calc(var(--indent, 0) * -1ch - 2ch);
 }
 
 /* Swipe mode */

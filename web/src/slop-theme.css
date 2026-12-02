@@ -253,3 +253,24 @@ body::before {
 .link {
   color: #f0abfc;
 }
+
+/* Phones: every bit of width goes to the code. */
+@media (max-width: 600px) {
+  .screen {
+    padding-inline: 0.5rem;
+  }
+
+  .card {
+    padding-inline: 0.35rem;
+    padding-bottom: 0.35rem;
+  }
+
+  .card:not(.pick-card) {
+    padding-top: 0.35rem;
+  }
+
+  .code {
+    padding: 0.75rem 0.6rem;
+    border-radius: 22px;
+  }
+}
