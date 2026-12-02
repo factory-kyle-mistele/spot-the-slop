@@ -532,3 +532,36 @@ button:disabled {
   -webkit-mask-size: 160%;
   mask-mode: luminance;
 }
+
+/* Each label rides just outside one edge of the card, where the play area clips it, so dragging reveals it in the
+   space the card leaves behind. */
+.screen.playing {
+  overflow-x: clip;
+}
+
+.swipe-card {
+  position: relative;
+  overflow: visible;
+}
+
+.swipe-label {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  font-size: clamp(1.3rem, 6vw, 2rem);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.swipe-label.keep {
+  right: calc(100% + 0.75rem);
+  color: var(--keep);
+}
+
+.swipe-label.slop {
+  left: calc(100% + 0.75rem);
+  color: var(--slop);
+}

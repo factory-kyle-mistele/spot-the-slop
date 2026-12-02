@@ -239,7 +239,11 @@ const SwipeCard = PlayPageDef.fragment((h, model: PlayPageModel, key: string, co
           Mount.map((event) => PlayPageMessage.SwipedCard({ event })),
         ),
       )
-      .children(CodeBlock(h, code)),
+      .children(
+        h.span.class('swipe-label keep').attr('aria-hidden', 'true').children('Keep →'),
+        CodeBlock(h, code),
+        h.span.class('swipe-label slop').attr('aria-hidden', 'true').children('← Slop'),
+      ),
     h.div.class('verdicts').children(
       h.button
         .class('verdict slop')
