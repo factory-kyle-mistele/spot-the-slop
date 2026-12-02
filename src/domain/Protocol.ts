@@ -79,9 +79,16 @@ export const AnswerOutcome = Schema.Literals(['correct', 'wrong', 'ignored']);
 
 export type AnswerOutcome = typeof AnswerOutcome.Type;
 
+/** The open-source projects the snippets come from. */
+export const Project = Schema.Literals(['alchemy', 'executor', 'opencode', 't3code', 'distilled']);
+
+export type Project = typeof Project.Type;
+
 export const AnswerResult = Schema.Struct({
   outcome: AnswerOutcome,
   view: PlayerView,
+  /** The project the judged card's code comes from. */
+  project: Schema.NullOr(Project),
   /** One short line on why the code was slop, when the card showed slop. */
   why: Schema.NullOr(Schema.String),
 });

@@ -504,3 +504,31 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+.project {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  font-size: 1rem;
+  font-weight: 700;
+  opacity: 0.95;
+}
+
+/* Each logo is a mask over plain white, so every project shows as a white mark whatever its colors. */
+.project-logo {
+  width: 1.75rem;
+  height: 1.75rem;
+  background: #fff;
+  mask: var(--logo) center / contain no-repeat;
+  -webkit-mask: var(--logo) center / contain no-repeat;
+}
+
+/* Executor's logo is a light mark on a black disc, so mask by brightness to drop the disc. */
+.project-executor .project-logo {
+  width: 2.25rem;
+  height: 2.25rem;
+  mask-size: 160%;
+  -webkit-mask-size: 160%;
+  mask-mode: luminance;
+}

@@ -75,7 +75,9 @@ describe('PlayPage', () => {
 
       story.resolve(
         SubmitAnswer,
-        PlayPageMessage.SucceededSubmitAnswer({ result: { outcome: 'correct', view: playing(1), why: null } }),
+        PlayPageMessage.SucceededSubmitAnswer({
+          result: { outcome: 'correct', view: playing(1), why: null, project: 'alchemy' },
+        }),
       );
     }),
   );
@@ -87,7 +89,7 @@ describe('PlayPage', () => {
       story.send(PlayPageMessage.Judged({ choice: slop })).resolve(
         SubmitAnswer,
         PlayPageMessage.SucceededSubmitAnswer({
-          result: { outcome: 'wrong', view: playing(1), why: 'Retries forever, with no cap.' },
+          result: { outcome: 'wrong', view: playing(1), why: 'Retries forever, with no cap.', project: 'alchemy' },
         }),
       );
 
@@ -108,7 +110,9 @@ describe('PlayPage', () => {
 
       story.resolve(
         SubmitAnswer,
-        PlayPageMessage.SucceededSubmitAnswer({ result: { outcome: 'correct', view: playing(2), why: null } }),
+        PlayPageMessage.SucceededSubmitAnswer({
+          result: { outcome: 'correct', view: playing(2), why: null, project: 'alchemy' },
+        }),
       );
       story.send(PlayPageMessage.ElapsedFeedback());
     }),
@@ -125,7 +129,9 @@ describe('PlayPage', () => {
 
       story.resolve(
         SubmitAnswer,
-        PlayPageMessage.SucceededSubmitAnswer({ result: { outcome: 'correct', view: playing(1), why: null } }),
+        PlayPageMessage.SucceededSubmitAnswer({
+          result: { outcome: 'correct', view: playing(1), why: null, project: 'alchemy' },
+        }),
       );
     }),
   );

@@ -6,7 +6,7 @@ import * as Random from 'effect/Random';
 import * as Schema from 'effect/Schema';
 
 import { highlightedSnippets } from './HighlightedSnippets.ts';
-import { CardView, Choice, Mode, PlayerView, Side, type BoardView } from './Protocol.ts';
+import { CardView, Choice, Mode, PlayerView, Side, type BoardView, type Project } from './Protocol.ts';
 import { snippets } from './Snippets.ts';
 
 export const SnippetId = Schema.Literals(Arr.map(snippets, (snippet) => snippet.id));
@@ -67,6 +67,8 @@ export interface AnsweredGame {
   readonly correct: boolean;
   /** Why the slop is slop, when the card showed slop. */
   readonly why: Option.Option<string>;
+  /** The project the card's code comes from. */
+  readonly project: Option.Option<Project>;
 }
 
 export const newGame = (input: NewGame): GameState => ({
@@ -146,8 +148,9 @@ const judge = (card: Card, choice: Choice): Option.Option<boolean> =>
       }),
   });
 
-const whyOf = (snippetId: Card['snippetId']) =>
-  Arr.findFirst(snippets, (snippet) => snippet.id === snippetId).pipe(Option.map((snippet) => snippet.why));
+const snippetOf = (snippetId: Card['snippetId']) => Arr.findFirst(snippets, (snippet) => snippet.id === snippetId);
+
+const whyOf = (snippetId: Card['snippetId']) => snippetOf(snippetId).pipe(Option.map((snippet) => snippet.why));
 
 export const calledTheFixSlop = 'That one was the fixed version.';
 
@@ -194,6 +197,7 @@ export const recordAnswer = (game: GameState, input: Answer): Option.Option<Answ
     return {
       correct,
       why: answerReason(card, correct),
+      project: snippetOf(card.snippetId).pipe(Option.map((snippet) => snippet.project)),
       game: {
         gameId: game.gameId,
         mode: game.mode,

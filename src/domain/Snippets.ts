@@ -1,9 +1,13 @@
+import type { Project } from './Protocol.ts';
+
 /**
  * The game's content. Each entry is one example from real Effect code: the slop as written and an idiomatic fix.
  * After editing, run `pnpm snippets` to regenerate the highlighted copy the game serves.
  */
 export interface Snippet {
   readonly id: string;
+  /** The open-source project the slop comes from. */
+  readonly project: Project;
   /** One short line on why the slop is slop, shown after a player judges a card that involved it. */
   readonly why: string;
   readonly slop: string;
@@ -13,6 +17,7 @@ export interface Snippet {
 export const snippets = [
   {
     id: 'unbounded-retry',
+    project: 'alchemy',
     why: 'Retries forever, with no cap.',
     slop: `Effect.retry({
   while: (e: any) => e._tag === "LimitExceededException",
@@ -25,6 +30,7 @@ export const snippets = [
   },
   {
     id: 'throw-in-effect-fn',
+    project: 'alchemy',
     why: 'A throw becomes a defect, not a typed error.',
     slop: `const completeConfiguration = Effect.fn(function* (functionName: string, arn?: string) {
   if (!arn) {
@@ -45,6 +51,7 @@ const completeConfiguration = Effect.fn(function* (functionName: string, arn?: s
   },
   {
     id: 'promise-that-rejects',
+    project: 'opencode',
     why: 'Effect.promise turns a rejection into a defect.',
     slop: `const bytes = yield* Effect.promise(() =>
   fs.readFile(target).then((buf) => new Uint8Array(buf)),
@@ -56,6 +63,7 @@ const completeConfiguration = Effect.fn(function* (functionName: string, arn?: s
   },
   {
     id: 'silent-catch-all',
+    project: 'executor',
     why: 'Swallows every failure without a trace.',
     slop: `storeRunPayload.pipe(
   Effect.asVoid,
@@ -68,6 +76,7 @@ const completeConfiguration = Effect.fn(function* (functionName: string, arn?: s
   },
   {
     id: 'manual-tag-sniffing',
+    project: 'executor',
     why: 'A cast to sniff _tag instead of Predicate.isTagged.',
     slop: `const tagOf = (error: unknown) => (error as { readonly _tag?: unknown } | null)?._tag;
 const notToday = (error: unknown) =>
@@ -77,6 +86,7 @@ const notToday = (error: unknown) =>
   },
   {
     id: 'hand-built-failure',
+    project: 'alchemy',
     why: 'A hand-built object instead of a tagged error.',
     slop: `if (summary.StreamStatus !== "ACTIVE") {
   return yield* Effect.fail({ _tag: "StreamNotActive" as const });
@@ -89,6 +99,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'plain-string-secrets',
+    project: 't3code',
     why: 'Secrets as plain strings leak into logs.',
     slop: `const BitbucketConfig = Config.all({
   accessToken: Config.String("BITBUCKET_ACCESS_TOKEN").pipe(Config.option),
@@ -101,6 +112,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'map-error-drops-cause',
+    project: 'executor',
     why: 'Throws away the original error unseen.',
     slop: `const json = yield* Schema.encodeEffect(JsonText)(value).pipe(
   Effect.mapError(() => new StorageError()),
@@ -112,6 +124,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'unbounded-fan-out',
+    project: 'alchemy',
     why: 'Unbounded concurrency opens every file at once.',
     slop: `const prepared = yield* Effect.forEach(
   files,
@@ -126,6 +139,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'bare-number-duration',
+    project: 'alchemy',
     why: 'A bare number hides the unit.',
     slop: `yield* dynamodb.updateTable(request).pipe(
   Effect.timeout(1000),

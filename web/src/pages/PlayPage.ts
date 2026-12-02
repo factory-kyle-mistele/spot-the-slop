@@ -18,11 +18,13 @@ import {
   CardView,
   Choice,
   PlayerView,
+  Project as ProjectSchema,
   type Mode,
   type Side,
   type Verdict,
 } from '../../../src/domain/Protocol.ts';
 import { CodeBlock } from '../components/CodeBlock.ts';
+import { ProjectBadge } from '../components/ProjectBadge.ts';
 import { BoardFeed } from '../services/BoardFeed.ts';
 import { GameApi } from '../services/GameApi.ts';
 import { PlayerIdentity } from '../services/PlayerIdentity.ts';
@@ -40,6 +42,8 @@ export const PlayPageModel = Schema.Struct({
   feedback: Schema.NullOr(Feedback),
   /** Why the code was slop, when the judged card showed slop. */
   why: Schema.NullOr(Schema.String),
+  /** The project the judged card's code comes from, shown with the feedback. */
+  project: Schema.NullOr(ProjectSchema),
   /** Bumped when an answer fails to send, so a card that was swiped away comes back under a new key. */
   attempt: Schema.Int,
   error: Schema.NullOr(Schema.String),
@@ -273,7 +277,7 @@ const PickCards = PlayPageDef.fragment(
       ),
 );
 
-const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why }: PlayPageModel) =>
+const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why, project }: PlayPageModel) =>
   h.div
     .class('feedback', feedback, why !== null && 'has-why')
     .attr('role', 'status')
@@ -281,6 +285,7 @@ const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why 
       h.span.class('feedback-mark').children(feedback === 'correct' ? '✓' : '✗'),
       h.span.class('feedback-text').children(feedback === 'correct' ? 'Correct' : 'Wrong'),
       why !== null && h.span.class('feedback-why').children(why),
+      project !== null && ProjectBadge(h, project),
     );
 
 type Playing = typeof PlayerView.cases.Playing.Type;
@@ -362,6 +367,7 @@ export const PlayPageNoDeps = PlayPageDef.make({
       judged: null,
       feedback: null,
       why: null,
+      project: null,
       attempt: 0,
       error: null,
     }).run(LoadPlayer.make()),
@@ -402,7 +408,13 @@ export const PlayPageNoDeps = PlayPageDef.make({
       result.outcome === 'ignored'
         ? $.evolve({ view: result.view, judged: null })
         : // The next card goes up under the flash, so it is there when the flash fades.
-          $.evolve({ feedback: result.outcome, why: result.why, view: result.view, judged: null }),
+          $.evolve({
+            feedback: result.outcome,
+            why: result.why,
+            project: result.project,
+            view: result.view,
+            judged: null,
+          }),
 
     FailedSubmitAnswer: ($, { reason }) => $.evolve({ judged: null, attempt: (attempt) => attempt + 1, error: reason }),
 
