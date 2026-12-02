@@ -47,19 +47,39 @@ const answer = (game: GameState, playerId: string, index: number, choice: Choice
   recordAnswer(game, { playerId, index, choice, now });
 
 describe('dealCards', () => {
-  it.effect('deals both versions of every snippet in swipe mode', () =>
+  it.effect('deals every snippet once in swipe mode, as its slop or its fix', () =>
     Effect.gen(function* () {
       const cards = yield* dealCards('swipe');
 
-      assert.strictEqual(cards.length, snippets.length * 2);
+      assert.strictEqual(cards.length, snippets.length);
+      assert.isTrue(Arr.every(cards, Card.guards.SwipeCard));
 
-      const dealt = Arr.flatMap(cards, (card) =>
-        Card.match(card, { SwipeCard: ({ snippetId, variant }) => [`${snippetId}:${variant}`], PickCard: () => [] }),
+      const dealt = Arr.sort(
+        Arr.map(cards, (card) => card.snippetId),
+        Order.String,
       );
 
-      const expected = Arr.flatMap(snippets, (snippet) => [`${snippet.id}:slop`, `${snippet.id}:fixed`]);
+      assert.deepStrictEqual(
+        dealt,
+        Arr.sort(
+          Arr.map(snippets, (snippet) => snippet.id),
+          Order.String,
+        ),
+      );
+    }),
+  );
 
-      assert.deepStrictEqual(Arr.sort(dealt, Order.String), Arr.sort(expected, Order.String));
+  it.effect('deals both slop and fixed swipe cards across games', () =>
+    Effect.gen(function* () {
+      const decks = yield* Effect.forEach(Arr.range(1, 20), () => dealCards('swipe'), { concurrency: 1 });
+
+      const variants = new Set(
+        Arr.flatMap(decks, (deck) =>
+          Arr.flatMap(deck, (card) => Card.match(card, { SwipeCard: ({ variant }) => [variant], PickCard: () => [] })),
+        ),
+      );
+
+      assert.deepStrictEqual(variants, new Set(['slop', 'fixed']));
     }),
   );
 

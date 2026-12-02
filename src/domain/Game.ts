@@ -76,18 +76,25 @@ export const newGame = (input: NewGame): GameState => ({
   players: [],
 });
 
-/** A shuffled deck: both versions of every snippet in swipe mode, one pair per snippet in pick mode. */
+/**
+ * A shuffled deck with every snippet once. A swipe card shows the slop or the fix at random, so nobody sees the same
+ * code twice; a pick card shows both, on random sides.
+ */
 export const dealCards = Effect.fn('game.deal_cards')(function* (mode: Mode): Effect.fn.Return<ReadonlyArray<Card>> {
+  const order = yield* Random.shuffle(snippets);
+
   if (mode === 'swipe') {
-    return yield* Random.shuffle(
-      Arr.flatMap(snippets, (snippet) => [
-        Card.cases.SwipeCard.make({ snippetId: snippet.id, variant: 'slop' }),
-        Card.cases.SwipeCard.make({ snippetId: snippet.id, variant: 'fixed' }),
-      ]),
+    return yield* Effect.forEach(
+      order,
+      (snippet) =>
+        Random.nextBoolean.pipe(
+          Effect.map((showSlop) =>
+            Card.cases.SwipeCard.make({ snippetId: snippet.id, variant: showSlop ? 'slop' : 'fixed' }),
+          ),
+        ),
+      { concurrency: 1 },
     );
   }
-
-  const order = yield* Random.shuffle(snippets);
 
   return yield* Effect.forEach(
     order,
