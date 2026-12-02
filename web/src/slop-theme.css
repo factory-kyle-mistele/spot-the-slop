@@ -1,0 +1,255 @@
+/*
+ * The slop theme: every AI-generated landing page at once. Layered over styles.css, so deleting the <link> in
+ * index.html brings back the plain theme.
+ */
+
+:root {
+  --panel: rgb(255 255 255 / 0.08);
+  --panel-2: rgb(255 255 255 / 0.14);
+  --border: rgb(255 255 255 / 0.22);
+  --text: #fff;
+  --muted: rgb(255 255 255 / 0.72);
+  --accent: #c084fc;
+  --glow: 0 0 24px rgb(192 132 252 / 0.6), 0 0 64px rgb(236 72 153 / 0.35);
+  /* Starts and ends on the same color so the shimmer loops without a seam. */
+  --slop-gradient: linear-gradient(90deg, #6366f1, #a855f7, #ec4899, #f59e0b, #6366f1);
+}
+
+html {
+  background: #1e0b3b;
+}
+
+body {
+  background: transparent;
+  font-family: 'Inter', 'Poppins', system-ui, -apple-system, sans-serif;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 20% 20%, rgb(99 102 241 / 0.75), transparent 40%),
+    radial-gradient(circle at 80% 30%, rgb(236 72 153 / 0.7), transparent 45%),
+    radial-gradient(circle at 50% 85%, rgb(245 158 11 / 0.5), transparent 45%), #1e0b3b;
+  filter: blur(40px);
+  animation: blob 14s ease-in-out infinite alternate;
+}
+
+@keyframes blob {
+  from {
+    transform: rotate(0deg) scale(1);
+  }
+  to {
+    transform: rotate(25deg) scale(1.15);
+  }
+}
+
+@keyframes shimmer {
+  to {
+    background-position: 200% center;
+  }
+}
+
+@keyframes sparkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.25) rotate(15deg);
+  }
+}
+
+.title {
+  background: linear-gradient(90deg, #a5b4fc, #f0abfc, #fda4af, #fcd34d, #a5b4fc);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: shimmer 4s linear infinite;
+  filter: drop-shadow(0 0 18px rgb(240 171 252 / 0.6));
+}
+
+.title::before,
+.title::after {
+  display: inline-block;
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+  animation: sparkle 2s ease-in-out infinite;
+}
+
+.title::before {
+  content: '✨ ';
+}
+
+.title::after {
+  content: ' 🚀';
+}
+
+.finished .title::after {
+  content: ' 🎉';
+}
+
+.hint::before {
+  content: '💡 ';
+}
+
+.card,
+.mode,
+.row,
+.name-input {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    0 8px 32px rgb(31 0 77 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+.card {
+  border-radius: 28px;
+}
+
+.code {
+  background: rgb(10 4 30 / 0.65);
+  border-radius: 18px;
+  padding: 1rem;
+}
+
+.primary,
+.verdict {
+  border-radius: 999px;
+  background: var(--slop-gradient);
+  background-size: 200% auto;
+  box-shadow: var(--glow);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  animation: shimmer 5s linear infinite;
+}
+
+.primary::after {
+  content: ' ✨';
+}
+
+.verdict.slop {
+  background: linear-gradient(90deg, #f43f5e, #ec4899, #a855f7, #f43f5e);
+  background-size: 200% auto;
+}
+
+.verdict.keep {
+  background: linear-gradient(90deg, #10b981, #06b6d4, #6366f1, #10b981);
+  background-size: 200% auto;
+}
+
+.verdict.slop::before {
+  content: '🗑️ ';
+}
+
+.verdict.keep::after {
+  content: ' 💎';
+}
+
+.name-input {
+  border-radius: 999px;
+}
+
+.name-input:focus {
+  outline: none;
+  box-shadow: var(--glow);
+}
+
+.mode,
+.row {
+  border-radius: 24px;
+}
+
+.mode.selected,
+.pick-card.picked,
+.pick-card:not(:disabled):hover {
+  border-color: #f0abfc;
+  box-shadow: var(--glow);
+}
+
+.pick-label {
+  background: var(--slop-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.status .score::before {
+  content: '🔥 ';
+}
+
+.big-score {
+  background-size: 200% auto;
+  animation: shimmer 4s linear infinite;
+  background: var(--slop-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 24px rgb(236 72 153 / 0.6));
+}
+
+.rank::before {
+  content: '🏆 ';
+}
+
+.feedback.correct {
+  background: linear-gradient(135deg, #059669, #10b981 50%, #06b6d4);
+}
+
+.feedback.wrong {
+  background: linear-gradient(135deg, #be123c, #e11d48 50%, #c026d3);
+}
+
+.feedback.correct .feedback-text::after {
+  content: ' 🎉';
+}
+
+.feedback.wrong .feedback-text::after {
+  content: ' 💀';
+}
+
+.qr {
+  border-radius: 28px;
+  box-shadow: var(--glow);
+}
+
+.join-url {
+  background: var(--slop-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.row:nth-child(1) .rank::before {
+  content: '🥇';
+}
+
+.row:nth-child(2) .rank::before {
+  content: '🥈';
+}
+
+.row:nth-child(3) .rank::before {
+  content: '🥉';
+}
+
+.row:nth-child(-n + 3) .rank {
+  font-size: 0;
+}
+
+.row:nth-child(-n + 3) .rank::before {
+  font-size: clamp(1.4rem, 4.4vh, 3.2rem);
+}
+
+.bar-fill {
+  background: var(--slop-gradient);
+  box-shadow: var(--glow);
+}
+
+.link {
+  color: #f0abfc;
+}
