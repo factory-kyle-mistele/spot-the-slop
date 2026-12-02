@@ -4,6 +4,8 @@
  */
 export interface Snippet {
   readonly id: string;
+  /** One short line on why the slop is slop, shown after a player judges a card that involved it. */
+  readonly why: string;
   readonly slop: string;
   readonly fixed: string;
 }
@@ -11,6 +13,7 @@ export interface Snippet {
 export const snippets = [
   {
     id: 'unbounded-retry',
+    why: 'Retries forever, with no cap.',
     slop: `Effect.retry({
   while: (e: any) => e._tag === "LimitExceededException",
   schedule: Schedule.exponential(1000),
@@ -22,6 +25,7 @@ export const snippets = [
   },
   {
     id: 'throw-in-effect-fn',
+    why: 'A throw becomes a defect, not a typed error.',
     slop: `const completeConfiguration = Effect.fn(function* (functionName: string, arn?: string) {
   if (!arn) {
     throw new Error(\`Lambda function \${functionName} did not return its ARN.\`);
@@ -41,6 +45,7 @@ const completeConfiguration = Effect.fn(function* (functionName: string, arn?: s
   },
   {
     id: 'promise-that-rejects',
+    why: 'Effect.promise turns a rejection into a defect.',
     slop: `const bytes = yield* Effect.promise(() =>
   fs.readFile(target).then((buf) => new Uint8Array(buf)),
 );`,
@@ -51,6 +56,7 @@ const completeConfiguration = Effect.fn(function* (functionName: string, arn?: s
   },
   {
     id: 'silent-catch-all',
+    why: 'Swallows every failure without a trace.',
     slop: `storeRunPayload.pipe(
   Effect.asVoid,
   Effect.catchCause(() => Effect.void),
@@ -62,6 +68,7 @@ const completeConfiguration = Effect.fn(function* (functionName: string, arn?: s
   },
   {
     id: 'manual-tag-sniffing',
+    why: 'A cast to sniff _tag instead of Predicate.isTagged.',
     slop: `const tagOf = (error: unknown) => (error as { readonly _tag?: unknown } | null)?._tag;
 const notToday = (error: unknown) =>
   tagOf(error) === "AppNotDeployed" || tagOf(error) === "VersionNotFound";`,
@@ -70,6 +77,7 @@ const notToday = (error: unknown) =>
   },
   {
     id: 'hand-built-failure',
+    why: 'A hand-built object instead of a tagged error.',
     slop: `if (summary.StreamStatus !== "ACTIVE") {
   return yield* Effect.fail({ _tag: "StreamNotActive" as const });
 }`,
@@ -81,6 +89,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'plain-string-secrets',
+    why: 'Secrets as plain strings leak into logs.',
     slop: `const BitbucketConfig = Config.all({
   accessToken: Config.String("BITBUCKET_ACCESS_TOKEN").pipe(Config.option),
   apiToken: Config.String("BITBUCKET_API_TOKEN").pipe(Config.option),
@@ -92,6 +101,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'map-error-drops-cause',
+    why: 'Throws away the original error unseen.',
     slop: `const json = yield* Schema.encodeEffect(JsonText)(value).pipe(
   Effect.mapError(() => new StorageError()),
 );`,
@@ -102,6 +112,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'unbounded-fan-out',
+    why: 'Unbounded concurrency opens every file at once.',
     slop: `const prepared = yield* Effect.forEach(
   files,
   (relativePath) => fs.readFile(path.join(root, relativePath)),
@@ -115,6 +126,7 @@ if (summary.StreamStatus !== "ACTIVE") {
   },
   {
     id: 'bare-number-duration',
+    why: 'A bare number hides the unit.',
     slop: `yield* dynamodb.updateTable(request).pipe(
   Effect.timeout(1000),
 );`,

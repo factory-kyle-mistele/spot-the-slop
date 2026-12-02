@@ -280,11 +280,11 @@ button:disabled {
 }
 
 .feedback.correct {
-  background: rgb(63 185 80 / 0.92);
+  background: rgb(46 160 67);
 }
 
 .feedback.wrong {
-  background: rgb(248 81 73 / 0.92);
+  background: rgb(218 54 51);
 }
 
 .feedback-mark {
@@ -294,6 +294,19 @@ button:disabled {
 
 .feedback-text {
   font-size: 2.5rem;
+}
+
+.feedback.has-why {
+  animation-duration: 2.5s;
+}
+
+.feedback-why {
+  max-width: 22rem;
+  padding: 0 1.5rem;
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
 }
 
 @keyframes pop {

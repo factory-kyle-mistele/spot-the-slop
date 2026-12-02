@@ -65,6 +65,8 @@ export interface Answer {
 export interface AnsweredGame {
   readonly game: GameState;
   readonly correct: boolean;
+  /** Why the slop is slop, when the card showed slop. */
+  readonly why: Option.Option<string>;
 }
 
 export const newGame = (input: NewGame): GameState => ({
@@ -137,6 +139,16 @@ const judge = (card: Card, choice: Choice): Option.Option<boolean> =>
       }),
   });
 
+const whyOf = (snippetId: Card['snippetId']) =>
+  Arr.findFirst(snippets, (snippet) => snippet.id === snippetId).pipe(Option.map((snippet) => snippet.why));
+
+/** A swipe card explains itself only when it showed the slop version; every pick pair has one. */
+const slopReason = (card: Card): Option.Option<string> =>
+  Card.match(card, {
+    SwipeCard: ({ snippetId, variant }) => (variant === 'slop' ? whyOf(snippetId) : Option.none()),
+    PickCard: ({ snippetId }) => whyOf(snippetId),
+  });
+
 /**
  * Records an answer to the player's current card. Nothing is recorded for an unknown player, an answer to any card
  * but the current one (a double tap, or a stale tab), or a choice from the other mode.
@@ -163,6 +175,7 @@ export const recordAnswer = (game: GameState, input: Answer): Option.Option<Answ
 
     return {
       correct,
+      why: slopReason(card),
       game: {
         gameId: game.gameId,
         mode: game.mode,

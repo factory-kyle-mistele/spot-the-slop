@@ -79,7 +79,12 @@ export const AnswerOutcome = Schema.Literals(['correct', 'wrong', 'ignored']);
 
 export type AnswerOutcome = typeof AnswerOutcome.Type;
 
-export const AnswerResult = Schema.Struct({ outcome: AnswerOutcome, view: PlayerView });
+export const AnswerResult = Schema.Struct({
+  outcome: AnswerOutcome,
+  view: PlayerView,
+  /** One short line on why the code was slop, when the card showed slop. */
+  why: Schema.NullOr(Schema.String),
+});
 
 export type AnswerResult = typeof AnswerResult.Type;
 

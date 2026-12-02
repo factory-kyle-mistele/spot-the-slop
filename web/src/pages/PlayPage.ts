@@ -38,6 +38,8 @@ export const PlayPageModel = Schema.Struct({
   /** The answer on its way to the server, so a second tap or swipe can't answer the same card twice. */
   judged: Schema.NullOr(Choice),
   feedback: Schema.NullOr(Feedback),
+  /** Why the code was slop, when the judged card showed slop. */
+  why: Schema.NullOr(Schema.String),
   /** The card after the one being judged, shown once the feedback has had its moment. */
   next: Schema.NullOr(PlayerView),
   /** Bumped when an answer fails to send, so a card that was swiped away comes back under a new key. */
@@ -270,13 +272,14 @@ const PickCards = PlayPageDef.fragment(
       ),
 );
 
-const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type) =>
+const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why }: PlayPageModel) =>
   h.div
-    .class('feedback', feedback)
+    .class('feedback', feedback, why !== null && 'has-why')
     .attr('role', 'status')
     .children(
       h.span.class('feedback-mark').children(feedback === 'correct' ? '✓' : '✗'),
       h.span.class('feedback-text').children(feedback === 'correct' ? 'Correct' : 'Wrong'),
+      why !== null && h.span.class('feedback-why').children(why),
     );
 
 type Playing = typeof PlayerView.cases.Playing.Type;
@@ -296,7 +299,7 @@ const PlayingScreen = PlayPageDef.fragment((h, model: PlayPageModel, playing: Pl
       PickView: ({ options }) => PickCards(h, model, key, options),
     }),
     model.error !== null && h.p.attr('role', 'alert').class('error').children(model.error),
-    model.feedback !== null && FeedbackOverlay(h, model.feedback),
+    model.feedback !== null && FeedbackOverlay(h, model.feedback, model),
   );
 });
 
@@ -357,6 +360,7 @@ export const PlayPageNoDeps = PlayPageDef.make({
       joining: false,
       judged: null,
       feedback: null,
+      why: null,
       next: null,
       attempt: 0,
       error: null,
@@ -397,18 +401,21 @@ export const PlayPageNoDeps = PlayPageDef.make({
     SucceededSubmitAnswer: ($, { result }) =>
       result.outcome === 'ignored'
         ? $.evolve({ view: result.view, judged: null })
-        : $.evolve({ feedback: result.outcome, next: result.view }),
+        : $.evolve({ feedback: result.outcome, why: result.why, next: result.view }),
 
     FailedSubmitAnswer: ($, { reason }) => $.evolve({ judged: null, attempt: (attempt) => attempt + 1, error: reason }),
 
-    ElapsedFeedback: ($) => $.evolve({ view: $.model.next ?? $.model.view, next: null, feedback: null, judged: null }),
+    ElapsedFeedback: ($) =>
+      $.evolve({ view: $.model.next ?? $.model.view, next: null, feedback: null, why: null, judged: null }),
 
     ReceivedBoard: ($, { board }) => {
       const view = $.model.view;
 
       // A new game started: whatever this player had belongs to the old one, so ask the server where they stand now.
       if (view !== null && view.gameId !== board.gameId) {
-        return $.evolve({ board, judged: null, feedback: null, next: null, joining: false }).run(LoadPlayer.make());
+        return $.evolve({ board, judged: null, feedback: null, why: null, next: null, joining: false }).run(
+          LoadPlayer.make(),
+        );
       }
 
       return $.evolve({ board });
@@ -418,8 +425,11 @@ export const PlayPageNoDeps = PlayPageDef.make({
   subscriptions: ({ model }) => [
     Subscription.make('board', boardUpdates),
     model.feedback !== null &&
-      Subscription.make('feedback', model.attempt, () =>
-        Stream.fromEffect(Effect.sleep('900 millis').pipe(Effect.as(PlayPageMessage.ElapsedFeedback()))),
+      // A line to read needs longer on screen than a bare check mark.
+      Subscription.make('feedback', [model.attempt, model.why !== null], ([, hasWhy]) =>
+        Stream.fromEffect(
+          Effect.sleep(hasWhy ? '2500 millis' : '900 millis').pipe(Effect.as(PlayPageMessage.ElapsedFeedback())),
+        ),
       ),
     isPlaying(model) &&
       model.judged === null &&
