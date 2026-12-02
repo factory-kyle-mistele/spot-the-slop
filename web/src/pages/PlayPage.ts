@@ -326,7 +326,7 @@ const FinishedScreen = PlayPageDef.fragment((h, model: PlayPageModel, finished: 
       h.h1.class('title').children('Done!'),
       h.p.class('big-score').children(`${finished.score} / ${finished.total}`),
       h.p.class('rank').children(`#${rank} of ${players}`),
-      h.p.class('hint').children('Watch the big screen.'),
+      h.p.class('hint').children('Watch the leaderboard.'),
     );
 });
 
