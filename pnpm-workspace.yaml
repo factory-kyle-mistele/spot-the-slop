@@ -1,0 +1,17 @@
+packages:
+  - .
+
+overrides:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
+  vitest: 5.1.0
+
+peerDependencyRules:
+  allowAny:
+    - vite
+  allowedVersions:
+    vite: '*'
+
+allowBuilds:
+  esbuild: false
+  # workerd's postinstall links the platform binary into node_modules/.bin.
+  workerd: true

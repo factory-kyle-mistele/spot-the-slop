@@ -1,0 +1,3 @@
+# Format, lint (free rules only; the Jev keys are stripped), types and tests, then the check that the push weakens no check.
+pnpm check
+pnpm integrity

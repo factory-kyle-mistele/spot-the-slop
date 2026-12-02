@@ -1,0 +1,52 @@
+{
+  "name": "spot-the-slop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A live audience game: spot the slop in Effect code.",
+  "type": "module",
+  "scripts": {
+    "prepare": "vp config",
+    "dev": "alchemy dev",
+    "deploy": "alchemy deploy",
+    "destroy": "alchemy destroy",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "lint": "env -u TYPESAFE_API_KEY -u TYPESAFE_AI_API_KEY -u FACTORY_API_KEY -u AI_GATEWAY_API_KEY -u VERCEL_OIDC_TOKEN -u CI effect-tsgo --tsrs-lint vp lint --type-check",
+    "lint:fix": "pnpm lint --fix",
+    "lint:full": "node tools/oxlint/anti-slop/modes/lint.ts full effect-tsgo --tsrs-lint vp lint --type-check",
+    "integrity": "node tools/oxlint/anti-slop/integrity/run.ts",
+    "test": "vp test",
+    "check": "pnpm format:check && pnpm lint && pnpm test",
+    "check:full": "pnpm format:check && pnpm lint:full && pnpm integrity && pnpm test"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.1.4",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.1.4"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.70.0",
+    "@effect/vitest": "4.1.4",
+    "@enfect/oxlint": "0.10.0",
+    "@interfere/landmines": "0.1.0",
+    "@oxlint/plugins": "1.94.0",
+    "@types/node": "^24.19.4",
+    "@typescript-eslint/parser": "8.73.0",
+    "eslint-plugin-ai-guard": "1.4.7",
+    "oxlint": "1.94.0",
+    "oxlint-plugin-effect": "0.32.4",
+    "oxlint-plugin-jev": "file:./tools/oxlint/oxlint-plugin-jev",
+    "tsrs": "0.25.0-ts7.1.0-beta",
+    "typescript": "7.1.0-beta",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
+    "vite-plus": "1.7.0",
+    "vitest": "5.1.0"
+  },
+  "engines": {
+    "node": ">=24.11.1"
+  },
+  "packageManager": "pnpm@12.18.0"
+}

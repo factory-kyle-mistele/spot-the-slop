@@ -1,0 +1,23 @@
+import * as Cloudflare from '@alchemy.run/cloudflare';
+import * as Alchemy from 'alchemy';
+import * as Effect from 'effect/Effect';
+
+import Api from './src/worker.ts';
+
+export default Alchemy.Stack(
+  'SpotTheSlop',
+  {
+    providers: Cloudflare.providers(),
+    state: Alchemy.localState(),
+  },
+  Effect.gen(function* () {
+    const api = yield* Api;
+
+    const site = yield* Cloudflare.Website.Vite('Website', {
+      rootDir: './web',
+      env: { VITE_API_URL: api.url.as<string>() },
+    });
+
+    return { api: api.url, site: site.url };
+  }),
+);
