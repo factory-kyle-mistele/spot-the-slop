@@ -80,7 +80,7 @@ describe('PlayPage', () => {
     }),
   );
 
-  it.effect('shows why the code was slop, then moves to the next card', () =>
+  it.effect('shows the next card under the flash and takes no answer until the flash ends', () =>
     Effect.gen(function* () {
       const story = yield* joined;
 
@@ -93,13 +93,24 @@ describe('PlayPage', () => {
 
       assert.strictEqual(story.model.feedback, 'wrong');
       assert.strictEqual(story.model.why, 'Retries forever, with no cap.');
+      assert.deepStrictEqual(story.model.view, playing(1));
       assert.include(story.subscriptions, 'feedback:0,true');
 
+      story.send(PlayPageMessage.Judged({ choice: slop })).expectNone();
       story.send(PlayPageMessage.ElapsedFeedback());
 
-      assert.deepStrictEqual(story.model.view, playing(1));
+      assert.strictEqual(story.model.feedback, null);
       assert.strictEqual(story.model.why, null);
-      assert.strictEqual(story.model.judged, null);
+
+      story.send(PlayPageMessage.Judged({ choice: slop })).expectExact(SubmitAnswer);
+
+      assert.deepStrictEqual(story.pending[0]?.command.args, { playerId: 'p1', index: 1, choice: slop });
+
+      story.resolve(
+        SubmitAnswer,
+        PlayPageMessage.SucceededSubmitAnswer({ result: { outcome: 'correct', view: playing(2), why: null } }),
+      );
+      story.send(PlayPageMessage.ElapsedFeedback());
     }),
   );
 

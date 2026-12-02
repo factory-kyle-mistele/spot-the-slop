@@ -40,8 +40,6 @@ export const PlayPageModel = Schema.Struct({
   feedback: Schema.NullOr(Feedback),
   /** Why the code was slop, when the judged card showed slop. */
   why: Schema.NullOr(Schema.String),
-  /** The card after the one being judged, shown once the feedback has had its moment. */
-  next: Schema.NullOr(PlayerView),
   /** Bumped when an answer fails to send, so a card that was swiped away comes back under a new key. */
   attempt: Schema.Int,
   error: Schema.NullOr(Schema.String),
@@ -163,11 +161,14 @@ const PlayPageDef = Html.component({
   restore: false,
 });
 
+/** No answers while one is on its way or the flash still covers the card. */
+const isLocked = (model: PlayPageModel) => model.judged !== null || model.feedback !== null;
+
 const judge = (choice: Choice) =>
   PlayPageDef.update(($) => {
     const { view, playerId } = $.model;
 
-    if (view === null || !Predicate.isTagged(view, 'Playing') || playerId === null || $.model.judged !== null) {
+    if (view === null || !Predicate.isTagged(view, 'Playing') || playerId === null || isLocked($.model)) {
       return $.model;
     }
 
@@ -230,7 +231,7 @@ const SwipeCard = PlayPageDef.fragment((h, model: PlayPageModel, key: string, co
       .class('card swipe-card', exitClass(model))
       .attr('data-testid', 'swipe-card')
       .onMount(
-        Swipe.TrackSwipe({ directions: model.judged === null ? ['left', 'right'] : [], distance: 80 }).pipe(
+        Swipe.TrackSwipe({ directions: isLocked(model) ? [] : ['left', 'right'], distance: 80 }).pipe(
           Mount.map((event) => PlayPageMessage.SwipedCard({ event })),
         ),
       )
@@ -238,12 +239,12 @@ const SwipeCard = PlayPageDef.fragment((h, model: PlayPageModel, key: string, co
     h.div.class('verdicts').children(
       h.button
         .class('verdict slop')
-        .disabled(model.judged !== null)
+        .disabled(isLocked(model))
         .on('click', PlayPageMessage.Judged({ choice: verdict('slop') }))
         .children('← Slop'),
       h.button
         .class('verdict keep')
-        .disabled(model.judged !== null)
+        .disabled(isLocked(model))
         .on('click', PlayPageMessage.Judged({ choice: verdict('keep') }))
         .children('Keep →'),
     ),
@@ -265,7 +266,7 @@ const PickCards = PlayPageDef.fragment(
           h.button
             .class('card pick-card', isKept(model, side) && 'picked')
             .attr('aria-label', side === 0 ? 'Keep version A' : 'Keep version B')
-            .disabled(model.judged !== null)
+            .disabled(isLocked(model))
             .on('click', PlayPageMessage.Judged({ choice: kept(side) }))
             .children(h.span.class('pick-label').children(side === 0 ? 'A' : 'B'), CodeBlock(h, options[side])),
         ),
@@ -361,7 +362,6 @@ export const PlayPageNoDeps = PlayPageDef.make({
       judged: null,
       feedback: null,
       why: null,
-      next: null,
       attempt: 0,
       error: null,
     }).run(LoadPlayer.make()),
@@ -401,21 +401,19 @@ export const PlayPageNoDeps = PlayPageDef.make({
     SucceededSubmitAnswer: ($, { result }) =>
       result.outcome === 'ignored'
         ? $.evolve({ view: result.view, judged: null })
-        : $.evolve({ feedback: result.outcome, why: result.why, next: result.view }),
+        : // The next card goes up under the flash, so it is there when the flash fades.
+          $.evolve({ feedback: result.outcome, why: result.why, view: result.view, judged: null }),
 
     FailedSubmitAnswer: ($, { reason }) => $.evolve({ judged: null, attempt: (attempt) => attempt + 1, error: reason }),
 
-    ElapsedFeedback: ($) =>
-      $.evolve({ view: $.model.next ?? $.model.view, next: null, feedback: null, why: null, judged: null }),
+    ElapsedFeedback: ($) => $.evolve({ feedback: null, why: null }),
 
     ReceivedBoard: ($, { board }) => {
       const view = $.model.view;
 
       // A new game started: whatever this player had belongs to the old one, so ask the server where they stand now.
       if (view !== null && view.gameId !== board.gameId) {
-        return $.evolve({ board, judged: null, feedback: null, why: null, next: null, joining: false }).run(
-          LoadPlayer.make(),
-        );
+        return $.evolve({ board, judged: null, feedback: null, why: null, joining: false }).run(LoadPlayer.make());
       }
 
       return $.evolve({ board });
@@ -432,7 +430,7 @@ export const PlayPageNoDeps = PlayPageDef.make({
         ),
       ),
     isPlaying(model) &&
-      model.judged === null &&
+      !isLocked(model) &&
       model.view !== null &&
       HtmlSubscription.shortcuts(shortcutsFor(model.view.mode)),
   ],
