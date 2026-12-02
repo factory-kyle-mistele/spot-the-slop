@@ -1,0 +1,141 @@
+import { Swipe } from '@effect/ui-kit';
+import { Story } from '@effect/ui/testing';
+import { assert, describe, it } from '@effect/vitest';
+import * as Effect from 'effect/Effect';
+
+import { CardView, Choice, PlayerView } from '../src/domain/Protocol.ts';
+import { JoinGame, LoadPlayer, PlayPageMessage, PlayPageNoDeps, SubmitAnswer } from '../web/src/pages/PlayPage.ts';
+
+const notJoined = PlayerView.cases.NotJoined.make({ gameId: 'g1', mode: 'swipe' });
+
+const playing = (index: number) =>
+  PlayerView.cases.Playing.make({
+    gameId: 'g1',
+    mode: 'swipe',
+    name: 'Ada',
+    index,
+    total: 20,
+    score: 0,
+    card: CardView.cases.SwipeView.make({ code: [] }),
+  });
+
+const slop = Choice.cases.Verdict.make({ verdict: 'slop' });
+
+const [, cancelledSwipe, dismissedSwipe] = Swipe.Event.members;
+
+const cancelled = cancelledSwipe.make({});
+
+const swipedLeft = dismissedSwipe.make({ direction: 'left' });
+
+const board = (gameId: string) => ({ gameId, mode: 'swipe' as const, standings: [] });
+
+/** A story of a player who has joined and sees their first card. */
+const joined = Effect.gen(function* () {
+  const story = yield* Story.make(PlayPageNoDeps, {});
+
+  story
+    .expectExact(LoadPlayer)
+    .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: playing(0) }));
+
+  return story;
+});
+
+describe('PlayPage', () => {
+  it.effect('joins with the trimmed name', () =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(PlayPageNoDeps, {});
+
+      story
+        .expectExact(LoadPlayer)
+        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: notJoined }))
+        .send(PlayPageMessage.UpdatedName({ value: '  Ada ' }))
+        .send(PlayPageMessage.SubmittedJoinForm())
+        .expectExact(JoinGame);
+
+      assert.deepStrictEqual(story.pending[0]?.command.args, { playerId: 'p1', name: 'Ada' });
+
+      story.resolve(JoinGame, PlayPageMessage.SucceededJoinGame({ view: playing(0) }));
+
+      assert.deepStrictEqual(story.model.view, playing(0));
+    }),
+  );
+
+  it.effect('sends one answer per card, however many times it is judged', () =>
+    Effect.gen(function* () {
+      const story = yield* joined;
+
+      story
+        .send(PlayPageMessage.Judged({ choice: slop }))
+        .expectExact(SubmitAnswer)
+        .keepPending(SubmitAnswer)
+        .send(PlayPageMessage.Judged({ choice: slop }));
+
+      assert.strictEqual(story.pending.length, 1);
+      assert.deepStrictEqual(story.pending[0]?.command.args, { playerId: 'p1', index: 0, choice: slop });
+
+      story.resolve(
+        SubmitAnswer,
+        PlayPageMessage.SucceededSubmitAnswer({ result: { outcome: 'correct', view: playing(1), why: null } }),
+      );
+    }),
+  );
+
+  it.effect('shows why the code was slop, then moves to the next card', () =>
+    Effect.gen(function* () {
+      const story = yield* joined;
+
+      story.send(PlayPageMessage.Judged({ choice: slop })).resolve(
+        SubmitAnswer,
+        PlayPageMessage.SucceededSubmitAnswer({
+          result: { outcome: 'wrong', view: playing(1), why: 'Retries forever, with no cap.' },
+        }),
+      );
+
+      assert.strictEqual(story.model.feedback, 'wrong');
+      assert.strictEqual(story.model.why, 'Retries forever, with no cap.');
+      assert.include(story.subscriptions, 'feedback:0,true');
+
+      story.send(PlayPageMessage.ElapsedFeedback());
+
+      assert.deepStrictEqual(story.model.view, playing(1));
+      assert.strictEqual(story.model.why, null);
+      assert.strictEqual(story.model.judged, null);
+    }),
+  );
+
+  it.effect('answers slop on a swipe to the left and nothing on a cancelled swipe', () =>
+    Effect.gen(function* () {
+      const story = yield* joined;
+
+      story.send(PlayPageMessage.SwipedCard({ event: cancelled })).expectNone();
+      story.send(PlayPageMessage.SwipedCard({ event: swipedLeft })).expectExact(SubmitAnswer);
+
+      assert.deepStrictEqual(story.pending[0]?.command.args, { playerId: 'p1', index: 0, choice: slop });
+
+      story.resolve(
+        SubmitAnswer,
+        PlayPageMessage.SucceededSubmitAnswer({ result: { outcome: 'correct', view: playing(1), why: null } }),
+      );
+    }),
+  );
+
+  it.effect('asks the server again when a new game starts', () =>
+    Effect.gen(function* () {
+      const story = yield* joined;
+
+      story.send(PlayPageMessage.ReceivedBoard({ board: board('g1') })).expectNone();
+      story
+        .send(PlayPageMessage.ReceivedBoard({ board: board('g2') }))
+        .expectExact(LoadPlayer)
+        .resolve(
+          LoadPlayer,
+          PlayPageMessage.SucceededLoadPlayer({
+            playerId: 'p1',
+            view: PlayerView.cases.NotJoined.make({ gameId: 'g2', mode: 'pick' }),
+          }),
+        );
+
+      assert.strictEqual(story.model.view?._tag, 'NotJoined');
+    }),
+  );
+});

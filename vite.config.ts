@@ -197,7 +197,7 @@ export default defineConfig({
       },
       {
         // Effect UI is experimental as a whole; the frontend is built on it on purpose.
-        files: ['web/**'],
+        files: ['web/**', 'test/**/*.story.test.ts'],
         rules: { 'effecttsgo/experimental-api-usage': 'off' },
       },
       {
