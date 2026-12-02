@@ -15,6 +15,8 @@ export default Alchemy.Stack(
 
     const site = yield* Cloudflare.Website.Vite('Website', {
       rootDir: './web',
+      // /leaderboard and /startgame are client-side routes.
+      assets: { notFoundHandling: 'single-page-application' },
       env: { VITE_API_URL: api.url.as<string>() },
     });
 

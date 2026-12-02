@@ -192,8 +192,13 @@ export default defineConfig({
     overrides: [
       {
         // Command-line entry points, the only place outside the Worker runtime where an Effect program runs.
-        files: ['scripts/*.ts'],
+        files: ['scripts/*.ts', 'web/src/main.ts'],
         rules: { 'enfect/effect-run-in-body': 'off' },
+      },
+      {
+        // Effect UI is experimental as a whole; the frontend is built on it on purpose.
+        files: ['web/**'],
+        rules: { 'effecttsgo/experimental-api-usage': 'off' },
       },
       {
         // Tests throw inside Effect generators, run Effects, and fan out fixtures on purpose.

@@ -5,22 +5,16 @@ import * as Option from 'effect/Option';
 import * as Random from 'effect/Random';
 import * as Schema from 'effect/Schema';
 
+import { addPlayer, boardView, dealCards, GameState, newGame, playerView, recordAnswer } from './domain/Game.ts';
 import {
-  addPlayer,
-  boardView,
   BoardViewJson,
-  dealCards,
-  GameState,
-  newGame,
-  playerView,
-  recordAnswer,
   type AnswerRequest,
   type AnswerResult,
   type JoinRequest,
   type Mode,
   type PlayerRequest,
   type StartRequest,
-} from './domain/Game.ts';
+} from './domain/Protocol.ts';
 
 const gameKey = 'game';
 

@@ -10,16 +10,14 @@ import {
   addPlayer,
   boardView,
   Card,
-  CardView,
-  Choice,
   dealCards,
   newGame,
   playerView,
-  PlayerView,
   ranking,
   recordAnswer,
   type GameState,
 } from '../src/domain/Game.ts';
+import { CardView, Choice, PlayerView } from '../src/domain/Protocol.ts';
 import { snippets } from '../src/domain/Snippets.ts';
 
 const slopCard = Card.cases.SwipeCard.make({ snippetId: 'unbounded-retry', variant: 'slop' });

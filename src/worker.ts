@@ -14,14 +14,15 @@ import {
   PlayerRequest,
   PlayerView,
   StartRequest,
-} from './domain/Game.ts';
+} from './domain/Protocol.ts';
 import GameRoom from './game-room.ts';
 
 // The site and the API are separate Workers, so browsers need CORS. The game holds nothing private.
 const corsHeaders = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
-  'access-control-allow-headers': 'content-type',
+  // Effect's HTTP client adds trace headers such as traceparent, so allow any header.
+  'access-control-allow-headers': '*',
 };
 
 const respond =
