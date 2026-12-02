@@ -17,7 +17,8 @@
     "integrity": "node tools/oxlint/anti-slop/integrity/run.ts",
     "test": "vp test",
     "check": "pnpm format:check && pnpm lint && pnpm test",
-    "check:full": "pnpm format:check && pnpm lint:full && pnpm integrity && pnpm test"
+    "check:full": "pnpm format:check && pnpm lint:full && pnpm integrity && pnpm test",
+    "snippets": "node scripts/highlight-snippets.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -39,6 +40,7 @@
     "oxlint": "1.94.0",
     "oxlint-plugin-effect": "0.32.4",
     "oxlint-plugin-jev": "file:./tools/oxlint/oxlint-plugin-jev",
+    "shiki": "4.0.2",
     "tsrs": "0.25.0-ts7.1.0-beta",
     "typescript": "7.1.0-beta",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
