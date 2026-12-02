@@ -9,6 +9,7 @@ import { highlightedSnippets } from '../src/domain/HighlightedSnippets.ts';
 import {
   addPlayer,
   boardView,
+  calledTheFixSlop,
   Card,
   dealCards,
   newGame,
@@ -114,16 +115,25 @@ describe('recordAnswer', () => {
     assert.isFalse(keptSlop.correct);
   });
 
-  it('explains a swipe card only when it showed the slop version, right or wrong', () => {
-    const game = addPlayer(swipeGame, { playerId: 'ada', name: 'Ada', cards: [slopCard, fixedCard, slopCard], now: 1 });
+  it('explains every slop card, right or wrong, and a fixed card only when called slop', () => {
+    const game = addPlayer(swipeGame, {
+      playerId: 'ada',
+      name: 'Ada',
+      cards: [slopCard, fixedCard, slopCard, fixedCard],
+      now: 1,
+    });
+
     const calledSlop = answer(game, 'ada', 0, slop, 2).pipe(Option.getOrThrow);
     const keptFixed = answer(calledSlop.game, 'ada', 1, keep, 3).pipe(Option.getOrThrow);
     const keptSlop = answer(keptFixed.game, 'ada', 2, keep, 4).pipe(Option.getOrThrow);
+    const calledFixedSlop = answer(keptSlop.game, 'ada', 3, slop, 5).pipe(Option.getOrThrow);
 
     assert.deepStrictEqual(calledSlop.why, Option.some('Retries forever, with no cap.'));
     assert.deepStrictEqual(keptFixed.why, Option.none());
     assert.isFalse(keptSlop.correct);
     assert.deepStrictEqual(keptSlop.why, Option.some('Retries forever, with no cap.'));
+    assert.isFalse(calledFixedSlop.correct);
+    assert.deepStrictEqual(calledFixedSlop.why, Option.some(calledTheFixSlop));
   });
 
   it('explains every pick, right or wrong', () => {

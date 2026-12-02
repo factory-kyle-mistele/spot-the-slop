@@ -142,10 +142,21 @@ const judge = (card: Card, choice: Choice): Option.Option<boolean> =>
 const whyOf = (snippetId: Card['snippetId']) =>
   Arr.findFirst(snippets, (snippet) => snippet.id === snippetId).pipe(Option.map((snippet) => snippet.why));
 
-/** A swipe card explains itself only when it showed the slop version; every pick pair has one. */
-const slopReason = (card: Card): Option.Option<string> =>
+export const calledTheFixSlop = 'That one was the fixed version.';
+
+/**
+ * The line shown after an answer. A slop card always explains its slop, and every pick pair has slop in it. A fixed
+ * card says nothing when kept, and says it was the fix when called slop, so no wrong answer goes unexplained.
+ */
+const answerReason = (card: Card, correct: boolean): Option.Option<string> =>
   Card.match(card, {
-    SwipeCard: ({ snippetId, variant }) => (variant === 'slop' ? whyOf(snippetId) : Option.none()),
+    SwipeCard: ({ snippetId, variant }) => {
+      if (variant === 'slop') {
+        return whyOf(snippetId);
+      }
+
+      return correct ? Option.none() : Option.some(calledTheFixSlop);
+    },
     PickCard: ({ snippetId }) => whyOf(snippetId),
   });
 
@@ -175,7 +186,7 @@ export const recordAnswer = (game: GameState, input: Answer): Option.Option<Answ
 
     return {
       correct,
-      why: slopReason(card),
+      why: answerReason(card, correct),
       game: {
         gameId: game.gameId,
         mode: game.mode,
