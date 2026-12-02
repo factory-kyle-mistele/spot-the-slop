@@ -83,6 +83,24 @@ describe('dealCards', () => {
     }),
   );
 
+  it.effect('never shows a one- or two-line fix on its own in swipe mode', () =>
+    Effect.gen(function* () {
+      const decks = yield* Effect.forEach(Arr.range(1, 20), () => dealCards('swipe'), { concurrency: 1 });
+
+      const shortFixesShown = Arr.flatMap(decks, (deck) =>
+        Arr.filter(
+          deck,
+          (card) =>
+            Card.guards.SwipeCard(card) &&
+            card.variant === 'fixed' &&
+            highlightedSnippets[card.snippetId].fixed.length < 3,
+        ),
+      );
+
+      assert.deepStrictEqual(shortFixesShown, []);
+    }),
+  );
+
   it.effect('deals one pair per snippet in pick mode', () =>
     Effect.gen(function* () {
       const cards = yield* dealCards('pick');

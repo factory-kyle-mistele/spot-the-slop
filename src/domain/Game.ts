@@ -80,6 +80,12 @@ export const newGame = (input: NewGame): GameState => ({
   players: [],
 });
 
+/** A fix this short gives itself away next to the slop, so swipe mode never shows it on its own. */
+const minFixedLinesForSwipe = 3;
+
+const fixIsTooShort = (snippetId: typeof SnippetId.Type) =>
+  highlightedSnippets[snippetId].fixed.length < minFixedLinesForSwipe;
+
 /**
  * A shuffled deck with every snippet once. A swipe card shows the slop or the fix at random, so nobody sees the same
  * code twice; a pick card shows both, on random sides.
@@ -93,7 +99,10 @@ export const dealCards = Effect.fn('game.deal_cards')(function* (mode: Mode): Ef
       (snippet) =>
         Random.nextBoolean.pipe(
           Effect.map((showSlop) =>
-            Card.cases.SwipeCard.make({ snippetId: snippet.id, variant: showSlop ? 'slop' : 'fixed' }),
+            Card.cases.SwipeCard.make({
+              snippetId: snippet.id,
+              variant: showSlop || fixIsTooShort(snippet.id) ? 'slop' : 'fixed',
+            }),
           ),
         ),
       { concurrency: 1 },
