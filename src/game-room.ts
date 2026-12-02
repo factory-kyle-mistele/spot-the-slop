@@ -10,6 +10,7 @@ import {
   BoardViewJson,
   type AnswerRequest,
   type AnswerResult,
+  type BoardView,
   type JoinRequest,
   type Mode,
   type PlayerRequest,
@@ -18,7 +19,7 @@ import {
 
 const gameKey = 'game';
 
-/** The one game room. It owns the game state, scores every answer and pushes the board to every open WebSocket. */
+/** One game. It owns the game state, scores every answer and pushes the board to every open WebSocket. */
 export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
   'GameRoom',
   Effect.succeed(
@@ -147,6 +148,19 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
           yield* broadcast(game);
 
           return boardView(game);
+        }),
+
+        // Players and the leaderboard learn about the new game from its board, then reconnect to the new room.
+        end: Effect.fn('game_room.end')(function* (next: BoardView) {
+          const message = yield* Schema.encodeEffect(BoardViewJson)(next).pipe(Effect.orDie);
+          const sockets = yield* state.getWebSockets();
+
+          yield* Effect.forEach(
+            sockets,
+            (socket) => socket.send(message).pipe(Effect.andThen(socket.close(4000, 'A new game started'))),
+            { concurrency: 16, discard: true },
+          );
+          yield* state.storage.deleteAll();
         }),
       };
     }),

@@ -4,7 +4,7 @@ import { HttpServerRequest } from 'effect/http/HttpServerRequest';
 import * as ServerRequest from 'effect/http/HttpServerRequest';
 import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Option from 'effect/Option';
-import type * as Schema from 'effect/Schema';
+import * as Schema from 'effect/Schema';
 
 import {
   AnswerRequest,
@@ -15,7 +15,9 @@ import {
   PlayerView,
   StartRequest,
 } from './domain/Protocol.ts';
+import { locationHint, RequestWithOrigin } from './domain/Location.ts';
 import GameRoom from './game-room.ts';
+import Lobby from './lobby.ts';
 
 // The site and the API are separate Workers, so browsers need CORS. The game holds nothing private.
 const corsHeaders = {
@@ -37,11 +39,33 @@ export default Cloudflare.Worker(
   { main: import.meta.url },
   Effect.gen(function* () {
     const rooms = yield* GameRoom;
+    const lobbies = yield* Lobby;
 
     return {
       fetch: Effect.gen(function* () {
         const request = yield* HttpServerRequest;
-        const room = rooms.getByName('main');
+        const raw = yield* Cloudflare.Request;
+
+        // A hint only counts when Cloudflare first creates an object, so it places new games near whoever starts them.
+        const near = Schema.decodeUnknownOption(RequestWithOrigin)(raw).pipe(
+          Option.flatMap(({ cf }) => locationHint(cf)),
+          Option.match({ onNone: () => ({}), onSome: (hint) => ({ locationHint: hint }) }),
+        );
+
+        const lobby = lobbies.getByName('lobby', near);
+        const currentRoom = lobby.currentRoom().pipe(Effect.map((name) => rooms.getByName(name)));
+
+        // The old room hands its players the new board, then drops them and wipes its storage.
+        const startNewGame = Effect.fn('api.start_new_game')(function* (body: StartRequest) {
+          const { previous, room } = yield* lobby.nextRoom();
+          const board = yield* rooms.getByName(room, near).start(body);
+
+          if (previous !== null) {
+            yield* rooms.getByName(previous).end(board);
+          }
+
+          return board;
+        });
 
         const route = ServerRequest.toURL(request).pipe(
           Option.map((url) => `${request.method} ${url.pathname}`),
@@ -50,25 +74,25 @@ export default Cloudflare.Worker(
 
         switch (route) {
           case 'GET /ws':
-            return yield* room.fetch(request);
+            return yield* currentRoom.pipe(Effect.flatMap((room) => room.fetch(request)));
           case 'POST /api/join':
             return yield* ServerRequest.schemaBodyJson(JoinRequest).pipe(
-              Effect.flatMap((body) => room.join(body)),
+              Effect.flatMap((body) => currentRoom.pipe(Effect.flatMap((room) => room.join(body)))),
               Effect.flatMap(respond(PlayerView)),
             );
           case 'POST /api/player':
             return yield* ServerRequest.schemaBodyJson(PlayerRequest).pipe(
-              Effect.flatMap((body) => room.player(body)),
+              Effect.flatMap((body) => currentRoom.pipe(Effect.flatMap((room) => room.player(body)))),
               Effect.flatMap(respond(PlayerView)),
             );
           case 'POST /api/answer':
             return yield* ServerRequest.schemaBodyJson(AnswerRequest).pipe(
-              Effect.flatMap((body) => room.answer(body)),
+              Effect.flatMap((body) => currentRoom.pipe(Effect.flatMap((room) => room.answer(body)))),
               Effect.flatMap(respond(AnswerResult)),
             );
           case 'POST /api/start':
             return yield* ServerRequest.schemaBodyJson(StartRequest).pipe(
-              Effect.flatMap((body) => room.start(body)),
+              Effect.flatMap((body) => startNewGame(body)),
               Effect.flatMap(respond(BoardView)),
             );
           default:
