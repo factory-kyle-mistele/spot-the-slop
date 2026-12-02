@@ -60,6 +60,8 @@ export interface Answer {
   readonly index: number;
   readonly choice: Choice;
   readonly now: number;
+  /** A random number in [0, 1), so the "not slop" line varies. */
+  readonly roll: number;
 }
 
 export interface AnsweredGame {
@@ -152,20 +154,28 @@ const snippetOf = (snippetId: Card['snippetId']) => Arr.findFirst(snippets, (sni
 
 const whyOf = (snippetId: Card['snippetId']) => snippetOf(snippetId).pipe(Option.map((snippet) => snippet.why));
 
-export const calledTheFixSlop = 'That one was the fixed version.';
+/** What a player hears after calling clean code slop. One is picked at random each time. */
+export const notSlopLines = [
+  "That's not slop.",
+  "That's pure kino.",
+  'Kino, not slop.',
+  'Nothing wrong with that one.',
+  "That one's clean.",
+  'Certified kino.',
+] as const;
 
 /**
  * The line shown after an answer. A slop card always explains its slop, and every pick pair has slop in it. A fixed
- * card says nothing when kept, and says it was the fix when called slop, so no wrong answer goes unexplained.
+ * card says nothing when kept, and gets a "not slop" line when called slop, so no wrong answer goes unexplained.
  */
-const answerReason = (card: Card, correct: boolean): Option.Option<string> =>
+const answerReason = (card: Card, correct: boolean, roll: number): Option.Option<string> =>
   Card.match(card, {
     SwipeCard: ({ snippetId, variant }) => {
       if (variant === 'slop') {
         return whyOf(snippetId);
       }
 
-      return correct ? Option.none() : Option.some(calledTheFixSlop);
+      return correct ? Option.none() : Arr.get(notSlopLines, Math.floor(roll * notSlopLines.length));
     },
     PickCard: ({ snippetId }) => whyOf(snippetId),
   });
@@ -196,7 +206,7 @@ export const recordAnswer = (game: GameState, input: Answer): Option.Option<Answ
 
     return {
       correct,
-      why: answerReason(card, correct),
+      why: answerReason(card, correct, input.roll),
       project: snippetOf(card.snippetId).pipe(Option.map((snippet) => snippet.project)),
       game: {
         gameId: game.gameId,

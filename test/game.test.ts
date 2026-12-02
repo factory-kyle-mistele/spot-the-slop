@@ -9,10 +9,10 @@ import { highlightedSnippets } from '../src/domain/HighlightedSnippets.ts';
 import {
   addPlayer,
   boardView,
-  calledTheFixSlop,
   Card,
   dealCards,
   newGame,
+  notSlopLines,
   playerView,
   ranking,
   recordAnswer,
@@ -21,11 +21,11 @@ import {
 import { CardView, Choice, PlayerView } from '../src/domain/Protocol.ts';
 import { snippets } from '../src/domain/Snippets.ts';
 
-const slopCard = Card.cases.SwipeCard.make({ snippetId: 'unbounded-retry', variant: 'slop' });
+const slopCard = Card.cases.SwipeCard.make({ snippetId: 'hand-rolled-sleep', variant: 'slop' });
 
-const fixedCard = Card.cases.SwipeCard.make({ snippetId: 'unbounded-retry', variant: 'fixed' });
+const fixedCard = Card.cases.SwipeCard.make({ snippetId: 'hand-rolled-sleep', variant: 'fixed' });
 
-const pickCard = Card.cases.PickCard.make({ snippetId: 'silent-catch-all', slopSide: 1 });
+const pickCard = Card.cases.PickCard.make({ snippetId: 'the-pyramid', slopSide: 1 });
 
 const slop = Choice.cases.Verdict.make({ verdict: 'slop' });
 
@@ -44,7 +44,7 @@ const summary = (view: PlayerView) =>
   });
 
 const answer = (game: GameState, playerId: string, index: number, choice: Choice, now: number) =>
-  recordAnswer(game, { playerId, index, choice, now });
+  recordAnswer(game, { playerId, index, choice, now, roll: 0 });
 
 describe('dealCards', () => {
   it.effect('deals every snippet once in swipe mode, as its slop or its fix', () =>
@@ -148,12 +148,18 @@ describe('recordAnswer', () => {
     const keptSlop = answer(keptFixed.game, 'ada', 2, keep, 4).pipe(Option.getOrThrow);
     const calledFixedSlop = answer(keptSlop.game, 'ada', 3, slop, 5).pipe(Option.getOrThrow);
 
-    assert.deepStrictEqual(calledSlop.why, Option.some('Retries forever, with no cap.'));
+    assert.deepStrictEqual(
+      calledSlop.why,
+      Option.some('Hand-rolled setTimeout sleep; Effect.sleep exists and works with TestClock.'),
+    );
     assert.deepStrictEqual(keptFixed.why, Option.none());
     assert.isFalse(keptSlop.correct);
-    assert.deepStrictEqual(keptSlop.why, Option.some('Retries forever, with no cap.'));
+    assert.deepStrictEqual(
+      keptSlop.why,
+      Option.some('Hand-rolled setTimeout sleep; Effect.sleep exists and works with TestClock.'),
+    );
     assert.isFalse(calledFixedSlop.correct);
-    assert.deepStrictEqual(calledFixedSlop.why, Option.some(calledTheFixSlop));
+    assert.deepStrictEqual(calledFixedSlop.why, Option.some(notSlopLines[0]));
   });
 
   it('explains every pick, right or wrong', () => {
@@ -167,8 +173,14 @@ describe('recordAnswer', () => {
     const keptFix = answer(game, 'ada', 0, Choice.cases.Kept.make({ side: 0 }), 2).pipe(Option.getOrThrow);
     const keptSlop = answer(keptFix.game, 'ada', 1, Choice.cases.Kept.make({ side: 1 }), 3).pipe(Option.getOrThrow);
 
-    assert.deepStrictEqual(keptFix.why, Option.some('Swallows every failure without a trace.'));
-    assert.deepStrictEqual(keptSlop.why, Option.some('Swallows every failure without a trace.'));
+    assert.deepStrictEqual(
+      keptFix.why,
+      Option.some('Ternaries inside flatMap inside ternaries: callback hell rebuilt in Effect.'),
+    );
+    assert.deepStrictEqual(
+      keptSlop.why,
+      Option.some('Ternaries inside flatMap inside ternaries: callback hell rebuilt in Effect.'),
+    );
   });
 
   it('ignores a repeated answer to the same card', () => {
@@ -229,7 +241,7 @@ describe('playerView', () => {
     });
 
     const view = playerView(game, 'ada');
-    const { slop: slopCode, fixed: fixedCode } = highlightedSnippets['silent-catch-all'];
+    const { slop: slopCode, fixed: fixedCode } = highlightedSnippets['the-pyramid'];
 
     const options = PlayerView.match(view, {
       Playing: ({ card }) => CardView.match(card, { PickView: ({ options }) => options, SwipeView: () => [] }),

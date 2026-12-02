@@ -107,12 +107,14 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
         answer: Effect.fn('game_room.answer')(function* (request: AnswerRequest) {
           const game = yield* loadGame;
           const now = yield* Clock.currentTimeMillis;
+          const roll = yield* Random.next;
 
           const answered = recordAnswer(game, {
             playerId: request.playerId,
             index: request.index,
             choice: request.choice,
             now,
+            roll,
           });
 
           if (Option.isNone(answered)) {

@@ -557,11 +557,11 @@ button:disabled {
 }
 
 .swipe-label.keep {
-  right: calc(100% + 0.75rem);
+  right: calc(100% + 1.5rem);
   color: var(--keep);
 }
 
 .swipe-label.slop {
-  left: calc(100% + 0.75rem);
+  left: calc(100% + 1.5rem);
   color: var(--slop);
 }
