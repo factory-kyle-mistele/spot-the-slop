@@ -7,7 +7,8 @@ const projects: Record<Project, { readonly name: string; readonly logo: string }
   executor: { name: 'Executor', logo: '/logos/executor.png' },
   opencode: { name: 'opencode', logo: '/logos/opencode.svg' },
   t3code: { name: 'T3 Code', logo: '/logos/t3code.svg' },
-  distilled: { name: 'distilled', logo: '/logos/distilled.svg' },
+  // distilled is part of Alchemy, so it shows as Alchemy.
+  distilled: { name: 'Alchemy', logo: '/logos/alchemy.svg' },
 };
 
 /** The project a snippet comes from: its logo in white, then its name. */
