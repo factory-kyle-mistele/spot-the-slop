@@ -28,7 +28,7 @@ const notFound = HttpServerResponse.text('Not found', { status: 404, headers: co
 
 export default Cloudflare.Worker(
   'Api',
-  { main: import.meta.url },
+  { name: 'spot-the-slop-api', main: import.meta.url },
   Effect.gen(function* () {
     const rooms = yield* GameRoom;
     const lobbies = yield* Lobby;

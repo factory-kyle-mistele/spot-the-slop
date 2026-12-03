@@ -14,6 +14,7 @@ export default Alchemy.Stack(
     const api = yield* Api;
 
     const site = yield* Cloudflare.Website.Vite('Website', {
+      name: 'spot-the-slop',
       rootDir: './web',
       // /leaderboard and /startgame are client-side routes.
       assets: { notFoundHandling: 'single-page-application' },
