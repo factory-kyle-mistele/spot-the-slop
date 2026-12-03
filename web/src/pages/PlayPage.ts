@@ -232,7 +232,7 @@ type PlayerCode = Parameters<typeof CodeBlock>[1];
 const SourceLine = <M>(h: Html.H<M>, source: Source) =>
   Source.match(source, {
     Slop: ({ project }) => ProjectBadge(h, project, 'slop from'),
-    Good: ({ project }) => ProjectBadge(h, project, 'from'),
+    Good: ({ project }) => ProjectBadge(h, project, 'kino from'),
   });
 
 const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why, source }: PlayPageModel) =>
