@@ -10,6 +10,7 @@ const projects: Record<Project, { readonly name: string; readonly logo: string }
   // distilled is part of Alchemy, so it shows as Alchemy.
   distilled: { name: 'Alchemy', logo: '/logos/alchemy.svg' },
   humanlayer: { name: 'HumanLayer', logo: '/logos/humanlayer.svg' },
+  warp: { name: 'Warp', logo: '/logos/warp.svg' },
   arnaldi: { name: 'Michael Arnaldi', logo: '/logos/effectful.svg' },
 };
 

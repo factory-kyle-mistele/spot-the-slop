@@ -58,6 +58,7 @@ export const Project = Schema.Literals([
   't3code',
   'distilled',
   'humanlayer',
+  'warp',
   'arnaldi',
 ]);
 

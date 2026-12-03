@@ -378,6 +378,33 @@ if (
 };`,
   },
   {
+    id: 'the-same-instanceof-re-wrap-12-times',
+    project: 'warp',
+    // https://github.com/TeamWarp/effect-mq/blob/77723567596c97d3863a2535d06caebaa386cd80/packages/effect-mq/src/drizzle-postgres/DrizzleJobStore.ts#L1367-L1372
+    why: "The catch-all silently re-wraps new errors; catchTag names the driver's two.",
+    code: `Effect.mapError((error) =>
+  error instanceof JobStore.JobNotFoundError || error instanceof JobStore.LockLostError ||
+    error instanceof JobStore.JobStoreError
+    ? error
+    : storeError("ack failed")(error)
+),`,
+  },
+  {
+    id: 'a-four-deep-ternary-on-tag',
+    project: 'warp',
+    // https://github.com/TeamWarp/effect-mq/blob/77723567596c97d3863a2535d06caebaa386cd80/packages/effect-mq/src/Worker.ts#L973-L981
+    why: 'Ternary on the private _tag; unlisted tags become "failed". Use Match.valueTags.',
+    code: `yield* recordRun(
+  outcome._tag === "Complete"
+    ? "completed"
+    : outcome._tag === "Retry"
+    ? "retried"
+    : outcome._tag === "Cancelled"
+    ? "cancelled"
+    : "failed"
+)`,
+  },
+  {
     id: 'three-casts-that-do-nothing',
     project: 'arnaldi',
     // https://github.com/Effect-TS/effect-smol/blob/5480c713956d0c4a00ae473f18d3924218795a1d/packages/effect/src/unstable/rpc/RpcClient.ts#L300-L302
@@ -764,5 +791,48 @@ export const platformErrorMessage = (action: string, path: string, error: Platfo
       ),
       Effect.forever,
     )`,
+  },
+  {
+    id: 'good-an-http-api-group-as-data',
+    project: 'warp',
+    // https://github.com/TeamWarp/effect-api-example/blob/22ecb09427c05a2467a44929cb0491edde3edf65/packages/api/src/definition/groups/EmployeesGroup.ts#L35-L49
+    why: 'The whole endpoint contract is one value: path, schemas, errors, auth.',
+    code: `export const EmployeesGroup = HttpApiGroup.make('Employees')
+  // ...
+  .add(
+    HttpApiEndpoint.get('get', '/:id')
+      .setPath(S.Struct({ id: EmployeeTagSchema }))
+      .addSuccess(PublicEmployeeSchema)
+      .addError(EmployeeNotFoundError, { status: 404 }),
+  )
+  .addError(HttpApiError.InternalServerError, { status: 500 })
+  .middleware(ApiKeyAuthMiddleware)
+  .prefix('/employees')`,
+  },
+  {
+    id: 'good-a-retry-policy-that-gives-up',
+    project: 'warp',
+    // https://github.com/TeamWarp/effect-mq/blob/77723567596c97d3863a2535d06caebaa386cd80/packages/effect-mq/src/Worker.ts#L389-L394
+    why: 'Capped exponential backoff with a hard stop, and a comment saying why.',
+    code: `// Bounded so the "retry, then die/drop" paths are actually reachable and a
+// persistently-broken driver cannot hang shutdown forever (worst case ~10s).
+const storeRetryPolicy = Schedule.min([
+  Schedule.exponential(200, 1.5),
+  Schedule.spaced("30 seconds")
+]).pipe(Schedule.upTo({ times: 8 }))`,
+  },
+  {
+    id: 'good-a-job-defined-by-its-schema',
+    project: 'warp',
+    // https://github.com/TeamWarp/effect-mq/blob/77723567596c97d3863a2535d06caebaa386cd80/examples/basic/src/main.ts#L10-L17
+    why: 'Payload schema, idempotency key, queue and retries declared in one place.',
+    code: `class SendEmail extends Job.make("SendEmail", {
+  payload: { to: Schema.String, subject: Schema.String },
+  success: Schema.String,
+  idempotencyKey: ({ to, subject }) => \`\${to}:\${subject}\`,
+  metadata: ({ to }) => ({ to }),
+  queue: "email",
+  defaults: { attempts: 3, backoff: { type: "exponential", delay: "50 millis" } }
+}) {}`,
   },
 ] as const satisfies ReadonlyArray<Snippet>;
