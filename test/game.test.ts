@@ -21,9 +21,13 @@ import {
 import { CardView, Choice, PlayerView } from '../src/domain/Protocol.ts';
 import { snippets } from '../src/domain/Snippets.ts';
 
-const slopCard = Card.cases.SwipeCard.make({ snippetId: 'hand-rolled-sleep', variant: 'slop' });
+const slopCard = Card.cases.SwipeCard.make({ snippetId: 'the-pyramid', variant: 'slop' });
 
-const fixedCard = Card.cases.SwipeCard.make({ snippetId: 'hand-rolled-sleep', variant: 'fixed' });
+const fixedCard = Card.cases.SwipeCard.make({ snippetId: 'the-pyramid', variant: 'fixed' });
+
+const pyramidWhy = Arr.findFirst(snippets, (snippet) => snippet.id === 'the-pyramid').pipe(
+  Option.map((snippet) => snippet.why),
+);
 
 const pickCard = Card.cases.PickCard.make({ snippetId: 'the-pyramid', slopSide: 1 });
 
@@ -166,16 +170,10 @@ describe('recordAnswer', () => {
     const keptSlop = answer(keptFixed.game, 'ada', 2, keep, 4).pipe(Option.getOrThrow);
     const calledFixedSlop = answer(keptSlop.game, 'ada', 3, slop, 5).pipe(Option.getOrThrow);
 
-    assert.deepStrictEqual(
-      calledSlop.why,
-      Option.some('Hand-rolled setTimeout sleep; Effect.sleep exists and works with TestClock.'),
-    );
+    assert.deepStrictEqual(calledSlop.why, pyramidWhy);
     assert.deepStrictEqual(keptFixed.why, Option.none());
     assert.isFalse(keptSlop.correct);
-    assert.deepStrictEqual(
-      keptSlop.why,
-      Option.some('Hand-rolled setTimeout sleep; Effect.sleep exists and works with TestClock.'),
-    );
+    assert.deepStrictEqual(keptSlop.why, pyramidWhy);
     assert.isFalse(calledFixedSlop.correct);
     assert.deepStrictEqual(calledFixedSlop.why, Option.some(notSlopLines[0]));
   });

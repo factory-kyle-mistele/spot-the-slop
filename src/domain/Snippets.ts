@@ -45,23 +45,22 @@ export const snippets = [
 })`,
   },
   {
-    id: 'promise-effect-promise',
+    id: 'detecting-interruption-with-a-regex',
     project: 'executor',
-    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/packages/mcp-auth/src/implementation/node-database.ts#L22-L76
-    why: 'Wraps each Promise in an Effect, then runs it straight back.',
-    slop: `init: () => Effect.runPromise(Effect.void),
-// ...
-commitTransaction: (connection) =>
-  Effect.runPromise(
-    Effect.promise(() => connection.executeQuery(CompiledQuery.raw("commit"))).pipe(
-      Effect.asVoid,
-    ),
-  ),`,
-    fixed: `init: async () => {},
-// ...
-commitTransaction: async (connection) => {
-  await connection.executeQuery(CompiledQuery.raw("commit"));
-},`,
+    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/packages/apps-next/src/internal/records.ts#L379-L389
+    why: 'Greps a squashed Cause for "Interrupt" instead of Cause.hasInterrupts.',
+    slop: `const isInterruption = (cause: Cause.Cause<unknown>) => {
+  if (Cause.hasInterruptsOnly(cause)) return true;
+  const error = Cause.squash(cause);
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    /Interrupt/u.test(
+      String((error as { readonly _tag?: unknown })._tag ?? (error as Error).name),
+    )
+  );
+};`,
+    fixed: `const isInterruption = (cause: Cause.Cause<unknown>) => Cause.hasInterrupts(cause);`,
   },
   {
     id: 'sniffing-its-own-error-class-with-reflect-get',
@@ -81,22 +80,49 @@ commitTransaction: async (connection) => {
     fixed: `if (Schema.is(CloudflareApiPaused)(current)) return current.retryAfterMillis;`,
   },
   {
-    id: 'detecting-interruption-with-a-regex',
-    project: 'executor',
-    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/packages/apps-next/src/internal/records.ts#L379-L389
-    why: 'Greps a squashed Cause for "Interrupt" instead of Cause.hasInterrupts.',
-    slop: `const isInterruption = (cause: Cause.Cause<unknown>) => {
-  if (Cause.hasInterruptsOnly(cause)) return true;
-  const error = Cause.squash(cause);
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    /Interrupt/u.test(
-      String((error as { readonly _tag?: unknown })._tag ?? (error as Error).name),
-    )
-  );
-};`,
-    fixed: `const isInterruption = (cause: Cause.Cause<unknown>) => Cause.hasInterrupts(cause);`,
+    id: 're-wrapping-an-error-then-throw',
+    project: 'opencode',
+    // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/core/src/ripgrep/binary.ts#L137-L142
+    why: "Re-wraps an error that's already an Error, then throws a defect.",
+    slop: `const bytes = yield* HttpClientRequest.get(url).pipe(
+  http.execute,
+  Effect.flatMap((response) => response.arrayBuffer),
+  Effect.mapError((cause) => (cause instanceof Error ? cause : new Error(String(cause)))),
+)
+if (bytes.byteLength === 0) throw new Error(\`failed to download ripgrep from \${url}\`)`,
+    fixed: `const bytes = yield* HttpClientRequest.get(url).pipe(
+  http.execute,
+  Effect.flatMap((response) => response.arrayBuffer),
+)
+if (bytes.byteLength === 0) return yield* Effect.fail(new Error(\`failed to download ripgrep from \${url}\`))`,
+  },
+  {
+    id: 'a-fake-error-object-then-any-to-retry-it',
+    project: 'alchemy',
+    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/aws/src/Organizations/Account.ts#L416-L438
+    why: 'A hand-built _tag object, then any to match it in retry.',
+    slop: `if (!status?.State || status.State === "IN_PROGRESS") {
+  return yield* Effect.fail({ _tag: "CreateAccountInProgress" as const });
+}
+// ...
+}).pipe(
+  Effect.retry({
+    while: (error: any) => error?._tag === "CreateAccountInProgress",
+    schedule: Schedule.max([Schedule.spaced("2 seconds"), Schedule.recurs(120)]),
+  }),
+);`,
+    fixed: `class CreateAccountInProgress extends Data.TaggedError("CreateAccountInProgress") {}
+// ...
+if (!status?.State || status.State === "IN_PROGRESS") {
+  return yield* new CreateAccountInProgress();
+}
+// ...
+}).pipe(
+  Effect.retry({
+    while: Predicate.isTagged("CreateAccountInProgress"),
+    schedule: Schedule.max([Schedule.spaced("2 seconds"), Schedule.recurs(120)]),
+  }),
+);`,
   },
   {
     id: 'the-typeof-null-in-dance-twice',
@@ -118,28 +144,6 @@ const failureCause =
     : cause;`,
     fixed: `const handoffUnsupported = Schema.is(CommandPolicyCapabilityUnsupportedError)(cause);
 const failureCause = Schema.is(OrchestratorDispatchError)(cause) ? (cause.cause ?? cause) : cause;`,
-  },
-  {
-    id: 'json-parse-as-typeof-checks',
-    project: 'executor',
-    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/packages/apps-host/src/node/control-plane.ts#L601-L609
-    why: 'JSON.parse, a cast and typeof checks: a hand-rolled schema.',
-    slop: `try {
-  const message = JSON.parse(text) as { readonly id?: unknown; readonly method?: unknown };
-  return typeof message.method === "string" &&
-    (typeof message.id === "string" || typeof message.id === "number")
-    ? message.id
-    : undefined;
-} catch {
-  return undefined;
-}`,
-    fixed: `const AwaitedRequest = Schema.fromJsonString(
-  Schema.Struct({ id: Schema.Union([Schema.String, Schema.Number]), method: Schema.String }),
-);
-// ...
-return Option.getOrUndefined(
-  Option.map(Schema.decodeUnknownOption(AwaitedRequest)(text), (message) => message.id),
-);`,
   },
   {
     id: 'as-unknown-as-effect',
@@ -205,6 +209,33 @@ const body = bodyText
 ),`,
   },
   {
+    id: 'effect-promise-around-a-write-that-can-fail',
+    project: 'opencode',
+    // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/cli/src/commands/handlers/mcp/add.ts#L35-L68
+    why: 'Effect.promise turns write failures into defects; ENOENT sniffed by hand.',
+    slop: `yield* Effect.promise(() => write(configPath, input.name, server))
+// ...
+async function write(configPath: string, name: string, server: unknown) {
+  const text = await readFile(configPath, "utf8").catch((error) => {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return "{}"
+    throw error
+  })
+  const edits = modify(text, ["mcp", "servers", name], server, {
+    formattingOptions: { tabSize: 2, insertSpaces: true },
+  })
+  await writeFile(configPath, applyEdits(text, edits))
+}`,
+    fixed: `const fs = yield* FileSystem.FileSystem
+// ...
+const text = yield* fs.readFileString(configPath).pipe(
+  Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("{}")),
+)
+const edits = modify(text, ["mcp", "servers", input.name], server, {
+  formattingOptions: { tabSize: 2, insertSpaces: true },
+})
+yield* fs.writeFileString(configPath, applyEdits(text, edits))`,
+  },
+  {
     id: 'if-else-if-ladder-on-tag',
     project: 't3code',
     // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/packages/provider-acp/src/server/adapter.ts#L7782-L7798
@@ -264,46 +295,27 @@ const body = bodyText
   : deployment.instructions;`,
   },
   {
-    id: 'unwrapping-option-by-hand',
-    project: 't3code',
-    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/apps/server/src/process/agentScope.ts#L191-L214
-    why: 'Unwraps Option by checking _tag by hand.',
-    slop: `]).pipe(Effect.map((result) => result._tag === "Some" && result.value.code === 0));
+    id: 'casting-request-json-to-a-hoped-for-shape',
+    project: 'alchemy',
+    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/git/src/GitHubCompat.ts#L537-L542
+    why: 'Casts request JSON to a hoped-for shape, then checks fields by hand.',
+    slop: `const body = (yield* request.json.pipe(
+  Effect.mapError(() => ({ _tag: "ValidationError" as const })),
+)) as { title?: string; head?: string; base?: string; body?: string };
+if (!body.title || !body.head || !body.base) {
+  return yield* ghError(422, "Validation Failed: title, head and base are required");
+}`,
+    fixed: `class ValidationError extends Data.TaggedError("ValidationError")<{ readonly cause: unknown }> {}
+const CreatePullBody = Schema.Struct({
+  title: Schema.NonEmptyString,
+  head: Schema.NonEmptyString,
+  base: Schema.NonEmptyString,
+  body: Schema.optional(Schema.String),
+});
 // ...
-if (result._tag === "Some" && result.value.code === 0) return true;
-yield* Effect.logWarning("Could not set resource limits on an agents slice", {
-  slice,
-  properties,
-  stderr: result._tag === "Some" ? result.value.stderr.trim() : undefined,
-});`,
-    fixed: `]).pipe(Effect.map(Option.exists((result) => result.code === 0)));
-// ...
-if (Option.exists(result, (r) => r.code === 0)) return true;
-yield* Effect.logWarning("Could not set resource limits on an agents slice", {
-  slice,
-  properties,
-  stderr: Option.getOrUndefined(Option.map(result, (r) => r.stderr.trim())),
-});`,
-  },
-  {
-    id: 'a-generator-to-return-a-constant',
-    project: 't3code',
-    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/apps/server/src/workflows/Workflows.ts#L225-L239
-    why: 'A generator and a tracing span just to return a constant.',
-    slop: `list: Effect.fn("Workflows.list")(function* () {
-  return yield* Effect.succeed<ReadonlyArray<WorkflowStore.WorkflowRun>>([]);
-}),
-about: Effect.fn("Workflows.about")(function* () {
-  return yield* Effect.succeed({ runs: [], questions: [] });
-}),
-// ...
-deliver: Effect.fn("Workflows.deliver")(function* () {
-  return yield* Effect.succeed(Option.none<{ readonly runId: string }>());
-}),`,
-    fixed: `list: () => Effect.succeed<ReadonlyArray<WorkflowStore.WorkflowRun>>([]),
-about: () => Effect.succeed({ runs: [], questions: [] }),
-// ...
-deliver: () => Effect.succeed(Option.none<{ readonly runId: string }>()),`,
+const body = yield* HttpServerRequest.schemaBodyJson(CreatePullBody).pipe(
+  Effect.mapError((cause) => new ValidationError({ cause })),
+);`,
   },
   {
     id: 'throw-inside-effect-try-for-validation',
@@ -335,18 +347,32 @@ deliver: () => Effect.succeed(Option.none<{ readonly runId: string }>()),`,
 },`,
   },
   {
-    id: 'hand-rolled-sleep',
-    project: 'executor',
-    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/apps/hosted/cloud/src/infrastructure/workflows.ts#L54-L60
-    why: 'Hand-rolled setTimeout sleep; Effect.sleep exists and works with TestClock.',
-    slop: `const sleep =
-  late === undefined
-    ? call
-    : Effect.andThen(
-        Effect.promise(() => new Promise((settle) => setTimeout(settle, late))),
-        call,
-      );`,
-    fixed: `const sleep = late === undefined ? call : Effect.andThen(Effect.sleep(late), call);`,
+    id: 'throw-inside-effect-fn',
+    project: 'opencode',
+    // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/desktop/src/main/files/attachment-picker.ts#L67-L89
+    why: 'throw inside Effect.fn is a defect, not a typed failure.',
+    slop: `read: Effect.fn("DesktopFiles.readPickedFile")(function* (sender: number, token: string, path: string) {
+  const claim = dispatch({ type: "read.requested", sender, token, path })
+
+  if (claim?.type !== "read") throw rejection(claim)
+
+  // ...
+  if (settled?.type === "resolve" || (settled?.type === "reject" && settled.reason === "read-failed"))
+    return yield* exit
+
+  throw rejection(settled)
+}),`,
+    fixed: `read: Effect.fn("DesktopFiles.readPickedFile")(function* (sender: number, token: string, path: string) {
+  const claim = dispatch({ type: "read.requested", sender, token, path })
+
+  if (claim?.type !== "read") return yield* Effect.fail(rejection(claim))
+
+  // ...
+  if (settled?.type === "resolve" || (settled?.type === "reject" && settled.reason === "read-failed"))
+    return yield* exit
+
+  return yield* Effect.fail(rejection(settled))
+}),`,
   },
   {
     id: 'matcheffect-that-just-re-fails',
@@ -385,6 +411,26 @@ deliver: () => Effect.succeed(Option.none<{ readonly runId: string }>()),`,
       Effect.fail(new ServiceUnavailableError({ message: error.message, service: error.service })),
   }),
 )`,
+  },
+  {
+    id: 'json-parse-a-cast-then-array-isarray',
+    project: 'alchemy',
+    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/prisma/src/Website/Artifact.ts#L196-L203
+    why: 'Casts parsed JSON, then re-validates it with Array.isArray and typeof.',
+    slop: `const text = yield* fs.readFileString(manifest);
+const parsed = yield* Effect.try(() => JSON.parse(text) as { files?: unknown });
+if (
+  !Array.isArray(parsed.files) ||
+  !parsed.files.every((file): file is string => typeof file === "string")
+) {
+  return yield* fail(\`Invalid Next.js trace manifest: \${manifest}\`);
+}`,
+    fixed: `const TraceManifest = Schema.fromJsonString(Schema.Struct({ files: Schema.Array(Schema.String) }));
+// ...
+const text = yield* fs.readFileString(manifest);
+const parsed = yield* Schema.decodeEffect(TraceManifest)(text).pipe(
+  Effect.catchTag("SchemaError", () => fail(\`Invalid Next.js trace manifest: \${manifest}\`)),
+);`,
   },
   {
     id: 'squash-the-cause-then-instanceof',
