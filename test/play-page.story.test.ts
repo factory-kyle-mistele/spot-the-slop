@@ -80,7 +80,7 @@ describe('PlayPage', () => {
             outcome: 'correct',
             view: playing(1),
             why: null,
-            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+            source: Source.cases.Slop.make({ project: 'alchemy' }),
           },
         }),
       );
@@ -98,7 +98,7 @@ describe('PlayPage', () => {
             outcome: 'wrong',
             view: playing(1),
             why: 'Retries forever, with no cap.',
-            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+            source: Source.cases.Slop.make({ project: 'alchemy' }),
           },
         }),
       );
@@ -125,7 +125,7 @@ describe('PlayPage', () => {
             outcome: 'correct',
             view: playing(2),
             why: null,
-            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+            source: Source.cases.Slop.make({ project: 'alchemy' }),
           },
         }),
       );
@@ -149,7 +149,7 @@ describe('PlayPage', () => {
             outcome: 'correct',
             view: playing(1),
             why: null,
-            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+            source: Source.cases.Slop.make({ project: 'alchemy' }),
           },
         }),
       );
@@ -214,7 +214,7 @@ describe('PlayPage view', () => {
               outcome: 'wrong',
               view: finished,
               why: 'Casts twice to dodge the types.',
-              source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+              source: Source.cases.Slop.make({ project: 'alchemy' }),
             },
           }),
         )

@@ -14,6 +14,15 @@ export interface Snippet {
   readonly fixed: string;
 }
 
+/** Real code a project wrote well, verbatim apart from trimming. Swipe mode shows it as the "not slop" card. */
+export interface GoodSnippet {
+  readonly id: string;
+  readonly project: Project;
+  /** One short line on what the code does well, shown after a player judges it. */
+  readonly why: string;
+  readonly code: string;
+}
+
 export const snippets = [
   {
     id: 'the-pyramid',
@@ -554,3 +563,358 @@ const parsed = yield* Schema.decodeEffect(TraceManifest)(text).pipe(
 ] as const satisfies ReadonlyArray<Snippet>;
 
 export type SnippetId = (typeof snippets)[number]['id'];
+
+export const goodSnippets = [
+  {
+    id: 'good-not-found-is-fine-anything-else-isn-t',
+    project: 't3code',
+    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/infra/relay/src/environments/ManagedEndpointProvider.ts#L571-L582
+    why: 'catchTags treats not-found as success and re-fails everything else.',
+    code: `const ignoreNotFound = <A>(
+  effect: Effect.Effect<A, ManagedEndpointClientError>,
+): Effect.Effect<void, ManagedEndpointClientError> =>
+  effect.pipe(
+    Effect.asVoid,
+    Effect.catchTags({
+      ManagedEndpointTunnelClientError: (error) =>
+        isManagedEndpointNotFound(error.cause) ? Effect.void : Effect.fail(error),
+      ManagedEndpointDnsClientError: (error) =>
+        isManagedEndpointNotFound(error.cause) ? Effect.void : Effect.fail(error),
+    }),
+  );`,
+  },
+  {
+    id: 'good-platform-error-to-domain-error-cause-kept',
+    project: 't3code',
+    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/apps/server/src/vcs/GitVcsDriverCore.ts#L1057-L1066
+    why: 'Maps a platform error to a domain error, keeping the cause.',
+    code: `yield* Stream.runForEach(stream, processChunk).pipe(
+  Effect.catchTags({
+    PlatformError: (cause) =>
+      new GitCommandError({
+        ...gitCommandContext(input),
+        detail: "Failed to read Git process output.",
+        cause,
+      }),
+  }),
+);`,
+  },
+  {
+    id: 'good-log-a-typed-error-and-fall-back',
+    project: 't3code',
+    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/packages/provider-opencode/src/server/v2/adapter.ts#L1486-L1494
+    why: 'Recovers one typed error with a logged warning and a fallback value.',
+    code: `const projected = yield* emitTodo(state, turn, result.metadata.todos).pipe(
+  Effect.as(true),
+  Effect.catchTags({
+    IdAllocatorV2AllocationError: (error) =>
+      Effect.logWarning("Could not allocate an OpenCode todo list.", error).pipe(
+        Effect.as(false),
+      ),
+  }),
+);`,
+  },
+  {
+    id: 'good-schema-at-the-provider-boundary',
+    project: 't3code',
+    // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/packages/provider-opencode/src/server/v2/adapter.ts#L119-L127
+    why: "Decodes the provider's payload with a Schema instead of trusting it.",
+    code: `const NativeGoal = Schema.NullOr(
+  Schema.Struct({
+    objective: Schema.NonEmptyString,
+    status: Schema.Literals(["active", "paused", "complete"]),
+    rounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    reason: Schema.optional(Schema.String),
+  }),
+);
+const decodeGoal = Schema.decodeUnknownEffect(NativeGoal);`,
+  },
+  {
+    id: 'good-decode-sql-rows-with-a-schema',
+    project: 'executor',
+    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/apps/hosted/server/src/implementation/app-accounts.ts#L57-L64
+    why: 'SQL rows are decoded with a Schema at the database boundary.',
+    code: `export const appLinkedAccounts = (sql: SqlClient.SqlClient, apps: readonly AppId[]) =>
+  Effect.gen(function* () {
+    if (apps.length === 0) return [];
+    const rows = yield* sql\`select l.app, l.requirement, a.id, a.provider, a.label, a.description
+      from \${usableAppLinks(sql, apps)}
+      order by l.app, l.created_at, a.id\`;
+    return yield* Schema.decodeUnknownEffect(Schema.Array(LinkedAccount))(rows);
+  }).pipe(Effect.catchTags(sqlFailures));`,
+  },
+  {
+    id: 'good-lookup-failures-become-one-domain-error',
+    project: 'executor',
+    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/apps/hosted/server/src/implementation/mcp-connections.ts#L44-L51
+    why: 'catchTags maps each lookup failure to one domain error.',
+    code: `const invalid = (reason: ConnectionAccessInvalid["reason"]) =>
+  new ConnectionAccessInvalid({ app: input.app, reason });
+const app: App = yield* usableApp(executor, organizationOwner, input.app).pipe(
+  Effect.catchTags({
+    AppNotFound: () => Effect.fail(invalid("app")),
+    OrganizationForbidden: () => Effect.fail(invalid("app")),
+  }),
+);`,
+  },
+  {
+    id: 'good-an-effectful-filter-that-drops-by-tag',
+    project: 'executor',
+    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/apps/hosted/server/src/implementation/schedules.ts#L256-L270
+    why: 'Effectful filter; forbidden or missing apps drop out by tag.',
+    code: `return yield* Effect.filter(runs, (run) =>
+  Effect.gen(function* () {
+    yield* usable(run.app);
+    // ...
+    return true;
+  }).pipe(
+    Effect.catchTags({
+      OrganizationForbidden: () => Effect.succeed(false),
+      AppNotFound: () => Effect.succeed(false),
+    }),
+  ),
+);`,
+  },
+  {
+    id: 'good-a-best-effort-write-traced',
+    project: 'executor',
+    // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/apps/hosted/cloud/src/implementation/runtime-build-cache.ts#L180-L189
+    why: 'Best-effort cache write: typed errors logged, whole write traced in a span.',
+    code: `  yield* Effect.annotateCurrentSpan("executor.build.cache_write", "stored");
+}).pipe(
+  Effect.catchTags({
+    BuildCacheFailed: () => Effect.logWarning("Runtime build cache write failed"),
+    SchemaError: () => Effect.logWarning("Runtime build cache encoding failed"),
+  }),
+  Effect.withSpan("runtime.cloud.build.cache_write", {
+    attributes: { "executor.build.cache_part": part },
+  }),
+);`,
+  },
+  {
+    id: 'good-domain-errors-to-http-errors-by-tag',
+    project: 'opencode',
+    // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/server/src/handlers/persistent-pty.ts#L105-L121
+    why: 'Each domain error maps to its own HTTP error by tag.',
+    code: `data: yield* pty
+  .create(ctx.params.sessionID, {
+  // ...
+  .pipe(
+    Effect.catchTags({
+      "PersistentPty.InvalidCwdError": (error) =>
+        new InvalidRequestError({ message: error.message, kind: "invalid_cwd", field: "cwd" }),
+      "PersistentPty.UnavailableError": unavailable,
+    }),
+  ),`,
+  },
+  {
+    id: 'good-tagged-recovery-plus-guaranteed-cleanup',
+    project: 'opencode',
+    // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/core/src/persistent-pty/index.ts#L368-L375
+    why: 'Tagged recovery per error, with cleanup guaranteed by Effect.ensuring.',
+    code: `remove(id).pipe(
+  Effect.catchTags({
+    "PersistentPty.NotFoundError": () => Effect.void,
+    "PersistentPty.UnavailableError": (error) =>
+      Effect.logWarning("failed to remove visible exited terminal", { id, error: error.message }),
+  }),
+  Effect.ensuring(Effect.sync(() => removing.delete(id))),
+),`,
+  },
+  {
+    id: 'good-a-traced-handler-with-tagged-recovery',
+    project: 'opencode',
+    // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/server/src/handlers/machine.ts#L358-L365
+    why: 'Traced Effect.fn; one tagged error recovered, one mapped to HTTP.',
+    code: `add: Effect.fn("MachineHandler.add")(function* (payload: Machine.AddPayload) {
+  yield* requireEnabled
+  const id = yield* machines.add(payload.name).pipe(
+    Effect.catchTag("Machines.AlreadyExists", (error) => Effect.succeed(error.machine)),
+    Effect.catchTag("Machines.InvalidName", (error) =>
+      Effect.fail(new InvalidRequestError({ message: error.message, kind: "invalid_name", field: "name" })),
+    ),
+  )`,
+  },
+  {
+    id: 'good-one-tagged-recovery-with-the-reason',
+    project: 'opencode',
+    // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/core/src/session/execution/restart.ts#L198-L202
+    why: "Recovers one tagged error, with a comment saying why it's safe.",
+    code: `.pipe(
+  Effect.as(true),
+  // The owner may be deleted after the pending row was read; the notice is owed
+  // to nobody, so acknowledge the row instead of failing the whole sweep.
+  Effect.catchTag("Session.NotFoundError", () => Effect.succeed(true)),`,
+  },
+  {
+    id: 'good-a-bounded-retry-schedule',
+    project: 'alchemy',
+    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/cloudflare/src/Workers/WorkerProvider.ts#L595-L600
+    why: 'A bounded retry schedule, with a comment naming the API quirk.',
+    code: `// After deleting a custom-domain attachment, Cloudflare can briefly retain
+// ownership of the hostname and reject the replacement with code 100116.
+const workerDomainConflictSchedule = Schedule.max([
+  Schedule.spaced("2 seconds"),
+  Schedule.recurs(8),
+]);`,
+  },
+  {
+    id: 'good-catchtag-with-an-array-of-tags',
+    project: 'alchemy',
+    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/cloudflare/src/Workers/WorkerProvider.ts#L4655-L4661
+    why: 'catchTag takes an array: three errors, one fallback.',
+    code: `const read = yield* prepareAssets(assets).pipe(
+  Effect.catchTag(
+    ["PlatformError", "AssetTooLargeError", "TooManyAssetsError"],
+    () => Effect.undefined,
+  ),
+);
+return read === undefined || read.hash !== output.hash?.assets;`,
+  },
+  {
+    id: 'good-infra-errors-die-user-errors-fail',
+    project: 'alchemy',
+    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/git/src/Operations.ts#L560-L572
+    why: 'Infra errors die; a validation error becomes a typed import failure.',
+    code: `const entry = yield* registryStub()
+  // ...
+  .pipe(
+    Effect.catchTags({
+      StoreError: (error) => Effect.die(error),
+      // \`import\` declares no ValidationError — a reserved owner
+      // is an import that can never succeed.
+      ValidationError: (error) => Effect.fail(ImportFailed.make({ reason: error.message })),
+    }),
+  );`,
+  },
+  {
+    id: 'good-wrap-the-error-keep-the-cause',
+    project: 'alchemy',
+    // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/cloudflare/src/StateStore/State.ts#L704-L711
+    why: 'Wraps a tagged error in the domain error and keeps its cause.',
+    code: `Effect.catchTag("EdgeSessionError", (e) =>
+  Effect.fail(
+    AuthError.make({
+      message: \`Edge-preview secret read failed: \${e.message}\`,
+      cause: e.cause,
+    }),
+  ),
+),`,
+  },
+  {
+    id: 'good-a-layer-with-a-helpful-typed-error',
+    project: 'distilled',
+    // https://github.com/alchemy-run/distilled/blob/f0bcff8e57a4347fa0de39f2a8dac4dc8298cdf6/packages/aws/src/region.ts#L56-L70
+    why: 'A layer turns missing config into a typed error with hints.',
+    code: `Layer.succeed(
+  Region,
+  fromEnvironment.pipe(
+    Effect.catchTag(
+      "ConfigError",
+      () =>
+        new MissingRegion({
+          message: "Region.fromEnv() found no region in the environment.",
+          // ...
+        }),
+    ),
+  ),`,
+  },
+  {
+    id: 'good-decode-the-response-body-with-a-schema',
+    project: 'distilled',
+    // https://github.com/alchemy-run/distilled/blob/f0bcff8e57a4347fa0de39f2a8dac4dc8298cdf6/packages/boat-dev/src/login.ts#L113-L128
+    why: 'Decodes the response body with a Schema; failures keep their cause.',
+    code: `Effect.gen(function* () {
+  const client = yield* HttpClient.HttpClient;
+  // ...
+  if (response.status < 200 || response.status >= 300) return yield* failure(what)(response);
+  return yield* HttpClientResponse.schemaBodyJson(schema)(response).pipe(
+    Effect.mapError(
+      (cause) => new BoatLoginError({ message: \`Boat \${what}: unexpected response\`, cause }),
+    ),
+  );
+});`,
+  },
+  {
+    id: 'good-acquirerelease-for-a-temporary-key',
+    project: 'distilled',
+    // https://github.com/alchemy-run/distilled/blob/f0bcff8e57a4347fa0de39f2a8dac4dc8298cdf6/packages/digitalocean/src/spaces.ts#L103-L125
+    why: 'acquireRelease: the key is always deleted, and failures are logged.',
+    code: `const createKey = (options: LayerS3KeysOptions) =>
+  Effect.acquireRelease(
+    // ...
+    // A finalizer can't fail, so a key that could not be deleted is logged
+    // with its id: it stays valid until someone deletes it.
+    ({ key }) =>
+      deleteSpacesKey({ access_key: key.access_key }).pipe(
+        Effect.ignore({
+          log: "Warn",
+          message: \`Could not delete the temporary Spaces key \${key.access_key}; it stays valid until you delete it in DigitalOcean.\`,
+        }),
+      ),`,
+  },
+  {
+    id: 'good-match-tags-over-error-reasons',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/fold/blob/4bd8c58c4c644ad43df573c156ecdf8bddedd04d/packages/fold-agent/src/Tools/ReadTool.ts#L90-L100
+    why: 'Match.tags over platform error reasons, with an orElse fallback.',
+    code: `/** Render one platform error as a short, model-actionable failure message. */
+export const platformErrorMessage = (action: string, path: string, error: PlatformError.PlatformError): string => {
+  return Match.value(error.reason).pipe(
+    Match.tags({
+      NotFound: () => \`\${action} failed: file not found: \${path}\`,
+      PermissionDenied: () => \`\${action} failed: permission denied: \${path}\`,
+      BadResource: () => \`\${action} failed: not a readable file (is it a directory?): \${path}\`,
+    }),
+    Match.orElse((reason) => \`\${action} failed (\${reason._tag}): \${path}\`),
+  )
+}`,
+  },
+  {
+    id: 'good-match-valuetags-over-every-case',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/fold/blob/4bd8c58c4c644ad43df573c156ecdf8bddedd04d/packages/fold-core/src/Api/OpenSession.ts#L568-L579
+    why: 'Match.valueTags handles every resolution case, each with a typed result.',
+    code: `const resolveTarget = (ref: AgentId | string): Effect.Effect<AgentId, SubagentNotFoundError> =>
+  collectEntries.pipe(
+    Effect.flatMap((entries) => {
+      const resolution = resolveAgentIdRef(agentIdsFromEntries(entries), ref)
+      return Match.valueTags(resolution, {
+        resolved: ({ agentId }) => Effect.succeed(agentId),
+        'not-found': () => Effect.fail(new SubagentNotFoundError({ requested: ref })),
+        ambiguous: ({ candidates }) =>
+          Effect.fail(new SubagentNotFoundError({ requested: ref, candidates })),
+      })
+    }),
+  )`,
+  },
+  {
+    id: 'good-decode-at-the-boundary-log-first',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/effect-channels/blob/9b7480304ca4bc04af64d5a2e15043a361ab9877/packages/github/src/GitHubEventProcessor.ts#L152-L156
+    why: 'Schema decode at the boundary; logs the error before narrowing it.',
+    code: `const decodeGitHubWebhook = (admission: DeliveryAdmission) =>
+  Schema.decodeUnknownEffect(GitHubSupportedWebhook)(admission.payload).pipe(
+    Effect.tapError((error) => Effect.logError('Stored GitHub webhook could not be decoded', error)),
+    Effect.mapError(invalidPayload),
+  )`,
+  },
+  {
+    id: 'good-a-lease-renewal-loop',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/effect-channels/blob/9b7480304ca4bc04af64d5a2e15043a361ab9877/packages/delivery/src/MailboxProcessing.ts#L562-L577
+    why: 'Lease renewal runs forever, logging one tagged failure, until interrupted.',
+    code: `const keepClaimLeaseAlive = (input: { readonly claim: ClaimedMailboxBatch; readonly leaseMs: number }) =>
+  Effect.gen(function* () {
+    const backend = yield* MailboxProcessingBackend
+    return yield* Effect.sleep(Duration.millis(Math.max(1, Math.floor(input.leaseMs / 3)))).pipe(
+      // ...
+      Effect.catchTag('MailboxProcessingUnavailable', (error) =>
+        Effect.logWarning('Mailbox claim lease renewal failed; will try again', error),
+      ),
+      Effect.forever,
+    )`,
+  },
+] as const satisfies ReadonlyArray<GoodSnippet>;
+
+export type GoodId = (typeof goodSnippets)[number]['id'];

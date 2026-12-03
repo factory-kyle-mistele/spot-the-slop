@@ -284,8 +284,15 @@ const PickCards = PlayPageDef.fragment(
 
 const SourceLine = <M>(h: Html.H<M>, source: Source) =>
   Source.match(source, {
-    SlopFrom: ({ project }) => ProjectBadge(h, project, 'slop from'),
-    Rewrite: () => h.span.class('project rewrite').children('Our idiomatic rewrite'),
+    Slop: ({ project }) => ProjectBadge(h, project, 'slop from'),
+    Good: ({ project }) => ProjectBadge(h, project, 'from'),
+    SlopAndRewrite: ({ project }) =>
+      h.span
+        .class('sources')
+        .children(
+          ProjectBadge(h, project, 'slop from'),
+          h.span.class('project rewrite').children('The other one is our idiomatic rewrite'),
+        ),
   });
 
 const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why, source }: PlayPageModel) =>

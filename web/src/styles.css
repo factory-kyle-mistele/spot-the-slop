@@ -570,3 +570,21 @@ button:disabled {
   left: calc(100% + 1.5rem);
   color: var(--slop);
 }
+
+.sources {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sources .project {
+  margin-top: 0;
+}
+
+.rewrite {
+  margin-top: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  opacity: 0.85;
+}

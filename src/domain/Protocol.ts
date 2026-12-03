@@ -85,12 +85,13 @@ export const Project = Schema.Literals(['alchemy', 'executor', 'opencode', 't3co
 export type Project = typeof Project.Type;
 
 /**
- * Whose code the judged card showed. Real slop names its project; our idiomatic rewrites never do, so no project is
- * credited with code we wrote.
+ * Whose code the judged card showed. Real slop and real good code name their project. Our idiomatic rewrites only
+ * appear beside the slop they rewrite and never carry a project, so no project is credited with code we wrote.
  */
 export const Source = Schema.TaggedUnion({
-  SlopFrom: { project: Project },
-  Rewrite: {},
+  Slop: { project: Project },
+  Good: { project: Project },
+  SlopAndRewrite: { project: Project },
 });
 
 export type Source = typeof Source.Type;
