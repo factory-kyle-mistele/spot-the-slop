@@ -381,7 +381,7 @@ if (
     id: 'three-casts-that-do-nothing',
     project: 'arnaldi',
     // https://github.com/Effect-TS/effect-smol/blob/5480c713956d0c4a00ae473f18d3924218795a1d/packages/effect/src/unstable/rpc/RpcClient.ts#L300-L302
-    why: "Casts entry.queue to any when it's already a Queue, then casts the result too. 290 lines later he wrote it without casts.",
+    why: 'Casts a Queue to any twice, casts the result, and reads the private exit._tag. 290 lines later he wrote it cleanly.',
     code: `for (const [id, entry] of entries) {
   entries.delete(id)
   if (entry._tag === "Queue") {
