@@ -34,7 +34,7 @@ export const slopSnippets = [
     id: 'detecting-interruption-with-a-regex',
     project: 'executor',
     // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/packages/apps-next/src/internal/records.ts#L379-L389
-    why: 'Greps a squashed Cause for "Interrupt" instead of Cause.hasInterrupts.',
+    why: 'Greps a squashed Cause for "Interrupt" and reads the private _tag; use Cause.hasInterrupts.',
     code: `const isInterruption = (cause: Cause.Cause<unknown>) => {
   if (Cause.hasInterruptsOnly(cause)) return true;
   const error = Cause.squash(cause);
@@ -51,7 +51,7 @@ export const slopSnippets = [
     id: 'sniffing-its-own-error-class-with-reflect-get',
     project: 't3code',
     // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/infra/relay/src/environments/ManagedEndpointProvider.ts#L423-L471
-    why: 'Sniffs its own tagged error with Reflect.get instead of Schema.is.',
+    why: "Reads its own error's private _tag through Reflect.get; Schema.is does this.",
     code: `export class CloudflareApiPaused extends Schema.TaggedError<CloudflareApiPaused>()(
   "CloudflareApiPaused",
   { retryAfterMillis: Schema.Number },
@@ -79,7 +79,7 @@ if (bytes.byteLength === 0) throw new Error(\`failed to download ripgrep from \$
     id: 'a-fake-error-object-then-any-to-retry-it',
     project: 'alchemy',
     // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/aws/src/Organizations/Account.ts#L416-L438
-    why: 'A hand-built _tag object, then any to match it in retry.',
+    why: 'Hand-builds a _tag object, then any to read it back. _tag is private; use a tagged error.',
     code: `if (!status?.State || status.State === "IN_PROGRESS") {
   return yield* Effect.fail({ _tag: "CreateAccountInProgress" as const });
 }
@@ -95,7 +95,7 @@ if (bytes.byteLength === 0) throw new Error(\`failed to download ripgrep from \$
     id: 'hand-rolled-tagged-unions-then-mutable-extract',
     project: 'humanlayer',
     // https://github.com/humanlayer/fold/blob/4bd8c58c4c644ad43df573c156ecdf8bddedd04d/packages/fold-cli/src/tui/ModelSelectionState.ts#L19-L122
-    why: 'Hand-written _tag unions, then Mutable<Extract<...>> to set one optional field.',
+    why: 'Hand-written _tag unions, then Mutable<Extract<...>>. _tag is private; let Data.TaggedEnum own it.',
     code: `export type ModelPickerState =
   // ...
   | { readonly _tag: 'reasoning'; readonly selection: StagedModelSelection }
@@ -114,7 +114,7 @@ case 'reasoning': {
     id: 'the-typeof-null-in-dance-twice',
     project: 't3code',
     // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/apps/server/src/orchestration-v2/Orchestrator.ts#L2464-L2476
-    why: 'Four lines of typeof/null/in guards per question, written twice.',
+    why: 'Four lines of guards poking the private _tag, written twice; Schema.is does it.',
     code: `const handoffUnsupported =
   typeof cause === "object" &&
   cause !== null &&
@@ -176,7 +176,7 @@ return {
     id: 'empty-generator-then-three-or-ed-tag-checks',
     project: 'executor',
     // https://github.com/UsefulSoftwareCo/executor/blob/dbebd7fea38bf46bbb5b0fd76e48a09913f2f31e/packages/apps-next/src/RemoteMcp.ts#L1492-L1504
-    why: 'A no-op generator, then three OR-ed _tag checks; catchTag takes arrays.',
+    why: 'Three OR-ed checks on the private _tag; catchTag takes an array.',
     code: `Effect.gen(function* () {
   return yield* remoteRead(uri);
 }).pipe(
@@ -213,7 +213,7 @@ async function write(configPath: string, name: string, server: unknown) {
     id: 'if-else-if-ladder-on-tag',
     project: 't3code',
     // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/packages/provider-acp/src/server/adapter.ts#L7782-L7798
-    why: 'An if/else ladder on _tag where Match.tag exists.',
+    why: 'An if/else ladder on the private _tag where Match.tag exists.',
     code: `for (const event of parsed.events) {
   if (event._tag === "ToolCallUpdated") {
     yield* emitTool(context, event.toolCall, undefined, event.rawPayload);
@@ -251,7 +251,7 @@ async function write(configPath: string, name: string, server: unknown) {
     id: 'a-hand-written-tag-interface',
     project: 'humanlayer',
     // https://github.com/humanlayer/effect-channels/blob/9439d09350991235210d491f81078508f5fb9462/examples/alchemy-cloudflare/src/AuthorAccess.ts#L20-L24
-    why: 'Hand-writes a _tag: string interface instead of the schema-derived event types.',
+    why: 'Hand-writes a _tag: string interface. _tag is private; use the schema-derived types.',
     code: `/** An issue or pull request event, with the person who caused it. */
 export interface GitHubAuthoredEvent {
   readonly _tag: string
@@ -262,7 +262,7 @@ export interface GitHubAuthoredEvent {
     id: 'casting-request-json-to-a-hoped-for-shape',
     project: 'alchemy',
     // https://github.com/alchemy-run/alchemy/blob/9c58f00589c84d7e254e1232872f0c0cf94dfacc/packages/git/src/GitHubCompat.ts#L537-L542
-    why: 'Casts request JSON to a hoped-for shape, then checks fields by hand.',
+    why: 'Casts request JSON to a hoped-for shape, then fails with a hand-made _tag object. _tag is private.',
     code: `const body = (yield* request.json.pipe(
   Effect.mapError(() => ({ _tag: "ValidationError" as const })),
 )) as { title?: string; head?: string; base?: string; body?: string };
@@ -322,7 +322,7 @@ if (!body.title || !body.head || !body.base) {
     id: 'ternary-on-tag-inside-maperror',
     project: 'opencode',
     // https://github.com/anomalyco/opencode/blob/81e5d488bcc24575cf27c8fd5754b70f598ff27b/packages/server/src/handlers/voice.ts#L34-L42
-    why: 'A ternary on _tag inside mapError instead of catchTags.',
+    why: 'A ternary on the private _tag inside mapError instead of catchTags.',
     code: `const transport = yield* voice
   .session(request.payload)
   .pipe(
