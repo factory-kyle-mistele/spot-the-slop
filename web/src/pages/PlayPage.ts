@@ -24,6 +24,7 @@ import {
   type Verdict,
 } from '../../../src/domain/Protocol.ts';
 import { CodeBlock } from '../components/CodeBlock.ts';
+import { AppRoute } from '../routes.ts';
 import { ProjectBadge } from '../components/ProjectBadge.ts';
 import { BoardFeed } from '../services/BoardFeed.ts';
 import { GameApi } from '../services/GameApi.ts';
@@ -336,7 +337,9 @@ const FinishedScreen = PlayPageDef.fragment((h, model: PlayPageModel, finished: 
       h.h1.class('title').children('Done!'),
       h.p.class('big-score').children(`${finished.score} / ${finished.total}`),
       h.p.class('rank').children(`#${rank} of ${players}`),
-      h.p.class('hint').children('Watch the leaderboard.'),
+      h.p
+        .class('hint')
+        .children(h.a.attr('href', AppRoute.Leaderboard.href()).class('link').children('Watch the leaderboard')),
     );
 });
 
