@@ -80,7 +80,7 @@ export const AnswerOutcome = Schema.Literals(['correct', 'wrong', 'ignored']);
 export type AnswerOutcome = typeof AnswerOutcome.Type;
 
 /** The open-source projects the snippets come from. */
-export const Project = Schema.Literals(['alchemy', 'executor', 'opencode', 't3code', 'distilled']);
+export const Project = Schema.Literals(['alchemy', 'executor', 'opencode', 't3code', 'distilled', 'humanlayer']);
 
 export type Project = typeof Project.Type;
 

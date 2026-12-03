@@ -9,6 +9,7 @@ const projects: Record<Project, { readonly name: string; readonly logo: string }
   t3code: { name: 'T3 Code', logo: '/logos/t3code.svg' },
   // distilled is part of Alchemy, so it shows as Alchemy.
   distilled: { name: 'Alchemy', logo: '/logos/alchemy.svg' },
+  humanlayer: { name: 'HumanLayer', logo: '/logos/humanlayer.svg' },
 };
 
 /** The project a snippet comes from: its logo in white, then its name. */

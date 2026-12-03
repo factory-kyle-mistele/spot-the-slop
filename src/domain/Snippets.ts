@@ -125,6 +125,37 @@ if (!status?.State || status.State === "IN_PROGRESS") {
 );`,
   },
   {
+    id: 'hand-rolled-tagged-unions-then-mutable-extract',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/fold/blob/4bd8c58c4c644ad43df573c156ecdf8bddedd04d/packages/fold-cli/src/tui/ModelSelectionState.ts#L19-L122
+    why: 'Hand-written _tag unions, then Mutable<Extract<...>> to set one optional field.',
+    slop: `export type ModelPickerState =
+  // ...
+  | { readonly _tag: 'reasoning'; readonly selection: StagedModelSelection }
+  | { readonly _tag: 'mode'; readonly selection: StagedModelSelection; readonly reasoning?: ReasoningLevel }
+// ...
+case 'reasoning': {
+  const next: Mutable<Extract<ModelPickerState, { readonly _tag: 'mode' }>> = {
+    _tag: 'mode',
+    selection: state.selection,
+  }
+  if (choice !== 'off') next.reasoning = toReasoningLevel(choice)
+  return next
+}`,
+    fixed: `export type ModelPickerState = Data.TaggedEnum<{
+  // ...
+  reasoning: { readonly selection: StagedModelSelection }
+  mode: { readonly selection: StagedModelSelection; readonly reasoning: Option.Option<ReasoningLevel> }
+}>
+export const ModelPickerState = Data.taggedEnum<ModelPickerState>()
+// ...
+case 'reasoning':
+  return ModelPickerState.mode({
+    selection: state.selection,
+    reasoning: choice === 'off' ? Option.none() : Option.some(toReasoningLevel(choice)),
+  })`,
+  },
+  {
     id: 'the-typeof-null-in-dance-twice',
     project: 't3code',
     // https://github.com/pingdotgg/t3code/blob/d6923c86c686d0c6e5ee7bd07c02b255e8ebb04c/apps/server/src/orchestration-v2/Orchestrator.ts#L2464-L2476
@@ -182,6 +213,32 @@ const body = bodyText
       Effect.mapError((error) => new ParseError({ message: \`Failed to parse error JSON body: \${errorBody(operation, bodyText)} (\${error.message})\` })),
     )
   : {};`,
+  },
+  {
+    id: 'typeof-and-reflect-get-to-read-tool-params',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/fold/blob/4bd8c58c4c644ad43df573c156ecdf8bddedd04d/packages/fold-cli/src/tui/Subagents.ts#L24-L38
+    why: 'typeof and Reflect.get to read params a schema could decode.',
+    slop: `const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
+const field = (value: unknown, name: string): unknown =>
+  typeof value === 'object' && value !== null ? Reflect.get(value, name) : undefined
+// ...
+const prompt = text(field(part.params, 'prompt')) ?? ''
+return {
+  description: text(field(part.params, 'description')) ?? prompt.replace(/\\s+/g, ' ').trim().slice(0, 60),
+  prompt,
+}`,
+    fixed: `const SubagentParams = Schema.Struct({
+  prompt: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+})
+// ...
+const params = Option.getOrUndefined(Schema.decodeUnknownOption(SubagentParams)(part.params))
+const prompt = params?.prompt ?? ''
+return {
+  description: params?.description ?? prompt.replace(/\\s+/g, ' ').trim().slice(0, 60),
+  prompt,
+}`,
   },
   {
     id: 'empty-generator-then-three-or-ed-tag-checks',
@@ -293,6 +350,18 @@ yield* fs.writeFileString(configPath, applyEdits(text, edits))`,
       }),
     )).instructions
   : deployment.instructions;`,
+  },
+  {
+    id: 'a-hand-written-tag-interface',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/effect-channels/blob/9439d09350991235210d491f81078508f5fb9462/examples/alchemy-cloudflare/src/AuthorAccess.ts#L20-L24
+    why: 'Hand-writes a _tag: string interface instead of the schema-derived event types.',
+    slop: `/** An issue or pull request event, with the person who caused it. */
+export interface GitHubAuthoredEvent {
+  readonly _tag: string
+  readonly actor: GitHubParticipant
+}`,
+    fixed: `export type GitHubAuthoredEvent = GitHubIssueOpened | GitHubIssueEvent | GitHubPrOpened | GitHubPrEvent`,
   },
   {
     id: 'casting-request-json-to-a-hoped-for-shape',
@@ -410,6 +479,25 @@ const body = yield* HttpServerRequest.schemaBodyJson(CreatePullBody).pipe(
     "Voice.UnavailableError": (error) =>
       Effect.fail(new ServiceUnavailableError({ message: error.message, service: error.service })),
   }),
+)`,
+  },
+  {
+    id: 'maperror-that-throws-away-the-decode-error',
+    project: 'humanlayer',
+    // https://github.com/humanlayer/effect-channels/blob/9b7480304ca4bc04af64d5a2e15043a361ab9877/packages/slack/src/SlackWebhookProvider.ts#L56-L61
+    why: 'Each mapError throws away the decode error that says what failed.',
+    slop: `const jsonBody = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(bodyText).pipe(
+  Effect.mapError(() => WebhookPayloadInvalidError.make({ reason: 'invalid_json' })),
+)
+const envelope = yield* Schema.decodeUnknownEffect(SlackWebhookEnvelope)(jsonBody).pipe(
+  Effect.mapError(() => WebhookPayloadInvalidError.make({ reason: 'invalid_envelope' })),
+)`,
+    fixed: `// WebhookPayloadInvalidError gains \`cause: Schema.Defect()\`
+const jsonBody = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(bodyText).pipe(
+  Effect.mapError((cause) => WebhookPayloadInvalidError.make({ reason: 'invalid_json', cause })),
+)
+const envelope = yield* Schema.decodeUnknownEffect(SlackWebhookEnvelope)(jsonBody).pipe(
+  Effect.mapError((cause) => WebhookPayloadInvalidError.make({ reason: 'invalid_envelope', cause })),
 )`,
   },
   {
