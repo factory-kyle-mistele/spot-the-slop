@@ -18,7 +18,7 @@ import {
   recordAnswer,
   type GameState,
 } from '../src/domain/Game.ts';
-import { CardView, Choice, PlayerView } from '../src/domain/Protocol.ts';
+import { CardView, Choice, PlayerView, Source } from '../src/domain/Protocol.ts';
 import { snippets } from '../src/domain/Snippets.ts';
 
 const slopCard = Card.cases.SwipeCard.make({ snippetId: 'the-pyramid', variant: 'slop' });
@@ -176,6 +176,16 @@ describe('recordAnswer', () => {
     assert.deepStrictEqual(keptSlop.why, pyramidWhy);
     assert.isFalse(calledFixedSlop.correct);
     assert.deepStrictEqual(calledFixedSlop.why, Option.some(notSlopLines[0]));
+  });
+
+  it('credits real slop to its project and never credits our rewrite', () => {
+    const game = addPlayer(swipeGame, { playerId: 'ada', name: 'Ada', cards: [slopCard, fixedCard], now: 1 });
+
+    const onSlop = answer(game, 'ada', 0, slop, 2).pipe(Option.getOrThrow);
+    const onRewrite = answer(onSlop.game, 'ada', 1, keep, 3).pipe(Option.getOrThrow);
+
+    assert.deepStrictEqual(onSlop.source, Option.some(Source.cases.SlopFrom.make({ project: 't3code' })));
+    assert.deepStrictEqual(onRewrite.source, Option.some(Source.cases.Rewrite.make({})));
   });
 
   it('explains every pick, right or wrong', () => {

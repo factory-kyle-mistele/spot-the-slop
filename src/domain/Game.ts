@@ -6,7 +6,7 @@ import * as Random from 'effect/Random';
 import * as Schema from 'effect/Schema';
 
 import { highlightedSnippets } from './HighlightedSnippets.ts';
-import { CardView, Choice, Mode, PlayerView, Side, type BoardView, type Project } from './Protocol.ts';
+import { CardView, Choice, Mode, PlayerView, Side, Source, type BoardView } from './Protocol.ts';
 import { snippets } from './Snippets.ts';
 
 export const SnippetId = Schema.Literals(Arr.map(snippets, (snippet) => snippet.id));
@@ -69,8 +69,8 @@ export interface AnsweredGame {
   readonly correct: boolean;
   /** Why the slop is slop, when the card showed slop. */
   readonly why: Option.Option<string>;
-  /** The project the card's code comes from. */
-  readonly project: Option.Option<Project>;
+  /** Whose code the card showed. */
+  readonly source: Option.Option<Source>;
 }
 
 export const newGame = (input: NewGame): GameState => ({
@@ -163,6 +163,17 @@ const snippetOf = (snippetId: Card['snippetId']) => Arr.findFirst(snippets, (sni
 
 const whyOf = (snippetId: Card['snippetId']) => snippetOf(snippetId).pipe(Option.map((snippet) => snippet.why));
 
+/** A fixed swipe card is our rewrite. A pick pair always holds the project's real slop, so the reveal names it. */
+const sourceOf = (card: Card): Option.Option<Source> =>
+  Card.match(card, {
+    SwipeCard: ({ snippetId, variant }) =>
+      variant === 'fixed'
+        ? Option.some(Source.cases.Rewrite.make({}))
+        : snippetOf(snippetId).pipe(Option.map(({ project }) => Source.cases.SlopFrom.make({ project }))),
+    PickCard: ({ snippetId }) =>
+      snippetOf(snippetId).pipe(Option.map(({ project }) => Source.cases.SlopFrom.make({ project }))),
+  });
+
 /** What a player hears after calling clean code slop. One is picked at random each time. */
 export const notSlopLines = [
   "That's not slop.",
@@ -216,7 +227,7 @@ export const recordAnswer = (game: GameState, input: Answer): Option.Option<Answ
     return {
       correct,
       why: answerReason(card, correct, input.roll),
-      project: snippetOf(card.snippetId).pipe(Option.map((snippet) => snippet.project)),
+      source: sourceOf(card),
       game: {
         gameId: game.gameId,
         mode: game.mode,

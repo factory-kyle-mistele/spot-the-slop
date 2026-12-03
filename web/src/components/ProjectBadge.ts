@@ -12,11 +12,11 @@ const projects: Record<Project, { readonly name: string; readonly logo: string }
   humanlayer: { name: 'HumanLayer', logo: '/logos/humanlayer.svg' },
 };
 
-/** The project a snippet comes from: its logo in white, then its name. */
-export const ProjectBadge = <M>(h: Html.H<M>, project: Project) =>
+/** The project some real code comes from: its logo in white, then its name after `label`. */
+export const ProjectBadge = <M>(h: Html.H<M>, project: Project, label: string) =>
   h.span
     .class('project', `project-${project}`)
     .children(
       h.span.class('project-logo').style({ '--logo': `url(${projects[project].logo})` }),
-      h.span.class('project-name').children(`from ${projects[project].name}`),
+      h.span.class('project-name').children(`${label} ${projects[project].name}`),
     );

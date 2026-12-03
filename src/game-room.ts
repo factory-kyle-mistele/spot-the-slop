@@ -123,7 +123,7 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
               outcome: 'ignored',
               view: playerView(game, request.playerId),
               why: null,
-              project: null,
+              source: null,
             };
 
             return result;
@@ -136,7 +136,7 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
             outcome: answered.value.correct ? 'correct' : 'wrong',
             view: playerView(answered.value.game, request.playerId),
             why: Option.getOrNull(answered.value.why),
-            project: Option.getOrNull(answered.value.project),
+            source: Option.getOrNull(answered.value.source),
           };
 
           return result;

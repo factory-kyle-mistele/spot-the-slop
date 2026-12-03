@@ -84,11 +84,21 @@ export const Project = Schema.Literals(['alchemy', 'executor', 'opencode', 't3co
 
 export type Project = typeof Project.Type;
 
+/**
+ * Whose code the judged card showed. Real slop names its project; our idiomatic rewrites never do, so no project is
+ * credited with code we wrote.
+ */
+export const Source = Schema.TaggedUnion({
+  SlopFrom: { project: Project },
+  Rewrite: {},
+});
+
+export type Source = typeof Source.Type;
+
 export const AnswerResult = Schema.Struct({
   outcome: AnswerOutcome,
   view: PlayerView,
-  /** The project the judged card's code comes from. */
-  project: Schema.NullOr(Project),
+  source: Schema.NullOr(Source),
   /** One short line on why the code was slop, when the card showed slop. */
   why: Schema.NullOr(Schema.String),
 });

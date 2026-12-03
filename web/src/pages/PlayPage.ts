@@ -18,7 +18,7 @@ import {
   CardView,
   Choice,
   PlayerView,
-  Project as ProjectSchema,
+  Source,
   type Mode,
   type Side,
   type Verdict,
@@ -43,8 +43,8 @@ export const PlayPageModel = Schema.Struct({
   feedback: Schema.NullOr(Feedback),
   /** Why the code was slop, when the judged card showed slop. */
   why: Schema.NullOr(Schema.String),
-  /** The project the judged card's code comes from, shown with the feedback. */
-  project: Schema.NullOr(ProjectSchema),
+  /** Whose code the judged card showed, named with the feedback. */
+  source: Schema.NullOr(Source),
   /** Bumped when an answer fails to send, so a card that was swiped away comes back under a new key. */
   attempt: Schema.Int,
   error: Schema.NullOr(Schema.String),
@@ -282,7 +282,13 @@ const PickCards = PlayPageDef.fragment(
       ),
 );
 
-const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why, project }: PlayPageModel) =>
+const SourceLine = <M>(h: Html.H<M>, source: Source) =>
+  Source.match(source, {
+    SlopFrom: ({ project }) => ProjectBadge(h, project, 'slop from'),
+    Rewrite: () => h.span.class('project rewrite').children('Our idiomatic rewrite'),
+  });
+
+const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why, source }: PlayPageModel) =>
   h.div
     .class('feedback', feedback, why !== null && 'has-why')
     .attr('role', 'status')
@@ -290,7 +296,7 @@ const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why,
       h.span.class('feedback-mark').children(feedback === 'correct' ? '✓' : '✗'),
       h.span.class('feedback-text').children(feedback === 'correct' ? 'Correct' : 'Wrong'),
       why !== null && h.span.class('feedback-why').children(why),
-      project !== null && ProjectBadge(h, project),
+      source !== null && SourceLine(h, source),
     );
 
 type Playing = typeof PlayerView.cases.Playing.Type;
@@ -357,7 +363,11 @@ const playPageView = PlayPageDef.view((h, model) => {
   return PlayerView.match(view, {
     NotJoined: ({ mode }) => JoinScreen(h, model, mode),
     Playing: (playing) => PlayingScreen(h, model, playing),
-    Finished: (finished) => FinishedScreen(h, model, finished),
+    // The last answer gets its reveal too; the done screen waits until it fades.
+    Finished: (finished) =>
+      model.feedback === null
+        ? FinishedScreen(h, model, finished)
+        : h.main.class('screen playing').children(FeedbackOverlay(h, model.feedback, model)),
   });
 });
 
@@ -374,7 +384,7 @@ export const PlayPageNoDeps = PlayPageDef.make({
       judged: null,
       feedback: null,
       why: null,
-      project: null,
+      source: null,
       attempt: 0,
       error: null,
     }).run(LoadPlayer.make()),
@@ -418,7 +428,7 @@ export const PlayPageNoDeps = PlayPageDef.make({
           $.evolve({
             feedback: result.outcome,
             why: result.why,
-            project: result.project,
+            source: result.source,
             view: result.view,
             judged: null,
           }),

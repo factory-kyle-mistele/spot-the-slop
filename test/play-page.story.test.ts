@@ -1,9 +1,9 @@
 import { Swipe } from '@effect/ui-kit';
-import { Story } from '@effect/ui/testing';
+import { Locator, Scene, Story } from '@effect/ui/testing';
 import { assert, describe, it } from '@effect/vitest';
 import * as Effect from 'effect/Effect';
 
-import { CardView, Choice, PlayerView } from '../src/domain/Protocol.ts';
+import { CardView, Choice, PlayerView, Source } from '../src/domain/Protocol.ts';
 import { JoinGame, LoadPlayer, PlayPageMessage, PlayPageNoDeps, SubmitAnswer } from '../web/src/pages/PlayPage.ts';
 
 const notJoined = PlayerView.cases.NotJoined.make({ gameId: 'g1', mode: 'swipe' });
@@ -76,7 +76,12 @@ describe('PlayPage', () => {
       story.resolve(
         SubmitAnswer,
         PlayPageMessage.SucceededSubmitAnswer({
-          result: { outcome: 'correct', view: playing(1), why: null, project: 'alchemy' },
+          result: {
+            outcome: 'correct',
+            view: playing(1),
+            why: null,
+            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+          },
         }),
       );
     }),
@@ -89,7 +94,12 @@ describe('PlayPage', () => {
       story.send(PlayPageMessage.Judged({ choice: slop })).resolve(
         SubmitAnswer,
         PlayPageMessage.SucceededSubmitAnswer({
-          result: { outcome: 'wrong', view: playing(1), why: 'Retries forever, with no cap.', project: 'alchemy' },
+          result: {
+            outcome: 'wrong',
+            view: playing(1),
+            why: 'Retries forever, with no cap.',
+            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+          },
         }),
       );
 
@@ -111,7 +121,12 @@ describe('PlayPage', () => {
       story.resolve(
         SubmitAnswer,
         PlayPageMessage.SucceededSubmitAnswer({
-          result: { outcome: 'correct', view: playing(2), why: null, project: 'alchemy' },
+          result: {
+            outcome: 'correct',
+            view: playing(2),
+            why: null,
+            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+          },
         }),
       );
       story.send(PlayPageMessage.ElapsedFeedback());
@@ -130,7 +145,12 @@ describe('PlayPage', () => {
       story.resolve(
         SubmitAnswer,
         PlayPageMessage.SucceededSubmitAnswer({
-          result: { outcome: 'correct', view: playing(1), why: null, project: 'alchemy' },
+          result: {
+            outcome: 'correct',
+            view: playing(1),
+            why: null,
+            source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+          },
         }),
       );
     }),
@@ -153,6 +173,60 @@ describe('PlayPage', () => {
         );
 
       assert.strictEqual(story.model.view?._tag, 'NotJoined');
+    }),
+  );
+});
+
+describe('PlayPage view', () => {
+  it.effect('reveals the last answer before the done screen', () =>
+    Effect.gen(function* () {
+      const lastCard = PlayerView.cases.Playing.make({
+        gameId: 'g1',
+        mode: 'pick',
+        name: 'Ada',
+        index: 0,
+        total: 1,
+        score: 0,
+        card: CardView.cases.PickView.make({ options: [[], []] }),
+      });
+
+      const finished = PlayerView.cases.Finished.make({
+        gameId: 'g1',
+        mode: 'pick',
+        name: 'Ada',
+        score: 0,
+        total: 1,
+        rank: 1,
+        players: 1,
+      });
+
+      const scene = yield* Scene.make(PlayPageNoDeps, {});
+
+      scene
+        .expectExact(LoadPlayer)
+        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: lastCard }))
+        .click(Locator.text('A', { exact: true }))
+        .expectExact(SubmitAnswer)
+        .resolve(
+          SubmitAnswer,
+          PlayPageMessage.SucceededSubmitAnswer({
+            result: {
+              outcome: 'wrong',
+              view: finished,
+              why: 'Casts twice to dodge the types.',
+              source: Source.cases.SlopFrom.make({ project: 'alchemy' }),
+            },
+          }),
+        )
+        .expect(Locator.text('Wrong'))
+        .toExist()
+        .expect(Locator.text('Done!'))
+        .toBeAbsent()
+        .subscription('feedback:0,true', PlayPageMessage.ElapsedFeedback())
+        .expect(Locator.text('Wrong'))
+        .toBeAbsent()
+        .expect(Locator.text('Done!'))
+        .toExist();
     }),
   );
 });
