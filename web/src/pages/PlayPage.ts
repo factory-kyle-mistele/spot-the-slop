@@ -246,42 +246,44 @@ const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why,
       source !== null && SourceLine(h, source),
     );
 
+/** Where the player stands right now, from the live board. */
+const liveRank = (model: PlayPageModel) => {
+  const standings = model.board?.standings ?? [];
+
+  return Arr.findFirstIndex(standings, (standing) => standing.id === model.playerId).pipe(
+    Option.map((index) => ({ rank: index + 1, players: standings.length })),
+  );
+};
+
 type Playing = typeof PlayerView.cases.Playing.Type;
 
 const PlayingScreen = PlayPageDef.fragment((h, model: PlayPageModel, playing: Playing) => {
   const key = `${playing.gameId}-${playing.index}-${model.attempt}`;
 
-  return h.main
-    .class('screen playing')
-    .children(
-      h.header
-        .class('status')
-        .children(
-          h.span.class('progress').children(`${playing.index + 1} / ${playing.total}`),
-          h.span.class('score').children(`Score ${playing.score}`),
-        ),
-      SwipeCard(h, model, key, playing.code),
-      model.error !== null && h.p.attr('role', 'alert').class('error').children(model.error),
-      model.feedback !== null && FeedbackOverlay(h, model.feedback, model),
-    );
+  return h.main.class('screen playing').children(
+    h.header
+      .class('status')
+      .children(
+        h.span.class('progress').children(`${playing.index + 1} / ${playing.total}`),
+        h.span.class('score').children(`Score ${playing.score}`),
+      ),
+    SwipeCard(h, model, key, playing.code),
+    model.error !== null && h.p.attr('role', 'alert').class('error').children(model.error),
+    Option.match(liveRank(model), {
+      onNone: () => null,
+      onSome: ({ rank, players }) => h.footer.class('live-rank').children(`#${rank} of ${players}`),
+    }),
+    model.feedback !== null && FeedbackOverlay(h, model.feedback, model),
+  );
 });
 
 type Finished = typeof PlayerView.cases.Finished.Type;
 
-const liveRank = (model: PlayPageModel, finished: Finished) => {
-  const standings = model.board?.standings ?? [];
-
-  return Option.match(
-    Arr.findFirstIndex(standings, (standing) => standing.id === model.playerId),
-    {
-      onNone: () => ({ rank: finished.rank, players: finished.players }),
-      onSome: (index) => ({ rank: index + 1, players: standings.length }),
-    },
-  );
-};
-
 const FinishedScreen = PlayPageDef.fragment((h, model: PlayPageModel, finished: Finished) => {
-  const { rank, players } = liveRank(model, finished);
+  const { rank, players } = Option.getOrElse(liveRank(model), () => ({
+    rank: finished.rank,
+    players: finished.players,
+  }));
 
   return h.main
     .class('screen finished')

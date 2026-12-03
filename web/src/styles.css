@@ -496,3 +496,11 @@ button:disabled {
   left: calc(100% + 1.5rem);
   color: var(--slop);
 }
+
+.live-rank {
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}

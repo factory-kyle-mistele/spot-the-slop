@@ -225,4 +225,32 @@ describe('PlayPage view', () => {
         .toExist();
     }),
   );
+
+  it.effect('shows the live rank while playing', () =>
+    Effect.gen(function* () {
+      const scene = yield* Scene.make(PlayPageNoDeps, {});
+
+      scene
+        .expectExact(LoadPlayer)
+        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: playing(0) }))
+        .expectMount(Swipe.TrackSwipe({ directions: ['left', 'right'], distance: 80 }))
+        .expect(Locator.className('live-rank'))
+        .toBeAbsent()
+        .subscription(
+          'board',
+          PlayPageMessage.ReceivedBoard({
+            board: {
+              gameId: 'g1',
+              standings: [
+                { id: 'p2', name: 'Bob', score: 3, answered: 3, total: 20 },
+                { id: 'p1', name: 'Ada', score: 1, answered: 1, total: 20 },
+                { id: 'p3', name: 'Cy', score: 0, answered: 1, total: 20 },
+              ],
+            },
+          }),
+        )
+        .expect(Locator.className('live-rank'))
+        .toHaveText('#2 of 3');
+    }),
+  );
 });
