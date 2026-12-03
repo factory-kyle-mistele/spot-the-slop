@@ -12,9 +12,7 @@ import {
   type AnswerResult,
   type BoardView,
   type JoinRequest,
-  type Mode,
   type PlayerRequest,
-  type StartRequest,
 } from './domain/Protocol.ts';
 
 const gameKey = 'game';
@@ -26,11 +24,11 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
     Effect.gen(function* () {
       const state = yield* Cloudflare.DurableObjectState;
 
-      const freshGame = Effect.fn('game_room.fresh_game')(function* (mode: Mode) {
+      const freshGame = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
         const salt = yield* Random.nextIntBetween(0, 1_000_000);
 
-        return newGame({ gameId: `${now.toString(36)}-${salt.toString(36)}`, mode, now });
+        return newGame(`${now.toString(36)}-${salt.toString(36)}`, now);
       });
 
       // Encoding a GameState the room built itself cannot fail; a failure here is a bug.
@@ -40,26 +38,24 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
           Effect.flatMap((encoded) => state.storage.put(gameKey, encoded)),
         );
 
-      const startGame = Effect.fn('game_room.start_game')(function* (mode: Mode) {
-        const game = yield* freshGame(mode);
+      const startGame = Effect.gen(function* () {
+        const game = yield* freshGame;
 
         yield* saveGame(game);
 
         return game;
-      });
+      }).pipe(Effect.withSpan('game_room.start_game'));
 
       const loadGame = Effect.gen(function* () {
         const stored = yield* state.storage.get(gameKey);
 
         if (stored === undefined) {
-          return yield* startGame('swipe');
+          return yield* startGame;
         }
 
         return yield* Schema.decodeUnknownEffect(GameState)(stored).pipe(
           Effect.catchTag('SchemaError', (cause) =>
-            Effect.logError('stored game is unreadable; starting a new one', cause).pipe(
-              Effect.andThen(startGame('swipe')),
-            ),
+            Effect.logError('stored game is unreadable; starting a new one', cause).pipe(Effect.andThen(startGame)),
           ),
         );
       }).pipe(Effect.withSpan('game_room.load_game'));
@@ -87,7 +83,7 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
 
         join: Effect.fn('game_room.join')(function* (request: JoinRequest) {
           const game = yield* loadGame;
-          const cards = yield* dealCards(game.mode);
+          const cards = yield* dealCards;
           const now = yield* Clock.currentTimeMillis;
           const joined = addPlayer(game, { playerId: request.playerId, name: request.name, cards, now });
 
@@ -113,7 +109,7 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
           const answered = recordAnswer(game, {
             playerId: request.playerId,
             index: request.index,
-            choice: request.choice,
+            verdict: request.verdict,
             now,
             roll,
           });
@@ -135,15 +131,15 @@ export default class GameRoom extends Cloudflare.DurableObject<GameRoom>()(
           const result: AnswerResult = {
             outcome: answered.value.correct ? 'correct' : 'wrong',
             view: playerView(answered.value.game, request.playerId),
-            why: Option.getOrNull(answered.value.why),
-            source: Option.getOrNull(answered.value.source),
+            why: answered.value.why,
+            source: answered.value.source,
           };
 
           return result;
         }),
 
-        start: Effect.fn('game_room.start')(function* (request: StartRequest) {
-          const game = yield* startGame(request.mode);
+        start: Effect.fn('game_room.start')(function* () {
+          const game = yield* startGame;
 
           yield* broadcast(game);
 

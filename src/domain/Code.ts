@@ -12,9 +12,3 @@ export type Token = typeof Token.Type;
 export const CodeLines = Token.pipe(Schema.Array, Schema.Array);
 
 export type CodeLines = typeof CodeLines.Type;
-
-/** The highlighted slop and fixed versions of one snippet. */
-export interface HighlightedSnippet {
-  readonly slop: CodeLines;
-  readonly fixed: CodeLines;
-}

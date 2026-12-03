@@ -12,7 +12,6 @@ import {
   JoinRequest,
   PlayerRequest,
   PlayerView,
-  StartRequest,
 } from '../../../src/domain/Protocol.ts';
 import { ApiUrl } from './ApiUrl.ts';
 
@@ -50,7 +49,7 @@ export class GameApi extends Context.Service<GameApi>()('spot-the-slop/web/src/s
       player: post('player', PlayerRequest, PlayerView),
       join: post('join', JoinRequest, PlayerView),
       answer: post('answer', AnswerRequest, AnswerResult),
-      start: post('start', StartRequest, BoardView),
+      start: post('start', Schema.Struct({}), BoardView)({}),
     };
   }),
 }) {

@@ -96,7 +96,6 @@ body::before {
 }
 
 .card,
-.mode,
 .row,
 .name-input {
   background: var(--panel);
@@ -138,7 +137,7 @@ body::before {
   background-size: 200% auto;
 }
 
-.verdict.keep {
+.verdict.kino {
   background: linear-gradient(90deg, #10b981, #06b6d4, #6366f1, #10b981);
   background-size: 200% auto;
 }
@@ -147,7 +146,7 @@ body::before {
   content: '🗑️ ';
 }
 
-.verdict.keep::after {
+.verdict.kino::after {
   content: ' 💎';
 }
 
@@ -160,23 +159,8 @@ body::before {
   box-shadow: var(--glow);
 }
 
-.mode,
 .row {
   border-radius: 24px;
-}
-
-.mode.selected,
-.pick-card.picked,
-.pick-card:not(:disabled):hover {
-  border-color: #f0abfc;
-  box-shadow: var(--glow);
-}
-
-.pick-label {
-  background: var(--slop-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
 .status .score::before {
@@ -261,12 +245,7 @@ body::before {
   }
 
   .card {
-    padding-inline: 0.35rem;
-    padding-bottom: 0.35rem;
-  }
-
-  .card:not(.pick-card) {
-    padding-top: 0.35rem;
+    padding: 0.35rem;
   }
 
   .code {

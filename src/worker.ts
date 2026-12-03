@@ -6,15 +6,7 @@ import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
-import {
-  AnswerRequest,
-  AnswerResult,
-  BoardView,
-  JoinRequest,
-  PlayerRequest,
-  PlayerView,
-  StartRequest,
-} from './domain/Protocol.ts';
+import { AnswerRequest, AnswerResult, BoardView, JoinRequest, PlayerRequest, PlayerView } from './domain/Protocol.ts';
 import { locationHint, RequestWithOrigin } from './domain/Location.ts';
 import GameRoom from './game-room.ts';
 import Lobby from './lobby.ts';
@@ -56,9 +48,9 @@ export default Cloudflare.Worker(
         const currentRoom = lobby.currentRoom().pipe(Effect.map((name) => rooms.getByName(name)));
 
         // The old room hands its players the new board, then drops them and wipes its storage.
-        const startNewGame = Effect.fn('api.start_new_game')(function* (body: StartRequest) {
+        const startNewGame = Effect.fn('api.start_new_game')(function* () {
           const { previous, room } = yield* lobby.nextRoom();
-          const board = yield* rooms.getByName(room, near).start(body);
+          const board = yield* rooms.getByName(room, near).start();
 
           if (previous !== null) {
             yield* rooms.getByName(previous).end(board);
@@ -91,10 +83,7 @@ export default Cloudflare.Worker(
               Effect.flatMap(respond(AnswerResult)),
             );
           case 'POST /api/start':
-            return yield* ServerRequest.schemaBodyJson(StartRequest).pipe(
-              Effect.flatMap((body) => startNewGame(body)),
-              Effect.flatMap(respond(BoardView)),
-            );
+            return yield* startNewGame().pipe(Effect.flatMap(respond(BoardView)));
           default:
             return request.method === 'OPTIONS'
               ? HttpServerResponse.empty({ status: 204, headers: corsHeaders })

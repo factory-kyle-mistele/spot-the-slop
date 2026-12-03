@@ -12,17 +12,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as Str from 'effect/String';
 
-import {
-  AnswerResult,
-  BoardView,
-  CardView,
-  Choice,
-  PlayerView,
-  Source,
-  type Mode,
-  type Side,
-  type Verdict,
-} from '../../../src/domain/Protocol.ts';
+import { AnswerResult, BoardView, PlayerView, Source, Verdict } from '../../../src/domain/Protocol.ts';
 import { CodeBlock } from '../components/CodeBlock.ts';
 import { AppRoute } from '../routes.ts';
 import { ProjectBadge } from '../components/ProjectBadge.ts';
@@ -39,9 +29,9 @@ export const PlayPageModel = Schema.Struct({
   name: Schema.String,
   joining: Schema.Boolean,
   /** The answer on its way to the server, so a second tap or swipe can't answer the same card twice. */
-  judged: Schema.NullOr(Choice),
+  judged: Schema.NullOr(Verdict),
   feedback: Schema.NullOr(Feedback),
-  /** Why the code was slop, when the judged card showed slop. */
+  /** Why slop is slop, or what good code does well. */
   why: Schema.NullOr(Schema.String),
   /** Whose code the judged card showed, named with the feedback. */
   source: Schema.NullOr(Source),
@@ -59,7 +49,7 @@ export const PlayPageMessage = UiSchema.TaggedEnum({
   SubmittedJoinForm: {},
   SucceededJoinGame: { view: PlayerView },
   FailedJoinGame: { reason: Schema.String },
-  Judged: { choice: Choice },
+  Judged: { verdict: Verdict },
   SwipedCard: { event: Swipe.Event },
   SucceededSubmitAnswer: { result: AnswerResult },
   FailedSubmitAnswer: { reason: Schema.String },
@@ -115,7 +105,7 @@ export class JoinGame extends Command.Service<JoinGame>()('play/JoinGame', {
 }
 
 export class SubmitAnswer extends Command.Service<SubmitAnswer>()('play/SubmitAnswer', {
-  args: { playerId: Schema.String, index: Schema.Int, choice: Choice },
+  args: { playerId: Schema.String, index: Schema.Int, verdict: Verdict },
   success: PlayPageMessage,
 }) {
   static readonly layer = this.toLayer(
@@ -142,22 +132,10 @@ const boardUpdates = Stream.unwrap(
   }),
 ).pipe(Stream.map((board) => PlayPageMessage.ReceivedBoard({ board })));
 
-const verdict = (value: Verdict) => Choice.cases.Verdict.make({ verdict: value });
-
-const kept = (side: Side) => Choice.cases.Kept.make({ side });
-
-const shortcutsFor = (mode: Mode) =>
-  mode === 'swipe'
-    ? [
-        { key: 'ArrowLeft', message: PlayPageMessage.Judged({ choice: verdict('slop') }) },
-        { key: 'ArrowRight', message: PlayPageMessage.Judged({ choice: verdict('keep') }) },
-      ]
-    : [
-        { key: 'ArrowLeft', message: PlayPageMessage.Judged({ choice: kept(0) }) },
-        { key: '1', message: PlayPageMessage.Judged({ choice: kept(0) }) },
-        { key: 'ArrowRight', message: PlayPageMessage.Judged({ choice: kept(1) }) },
-        { key: '2', message: PlayPageMessage.Judged({ choice: kept(1) }) },
-      ];
+const shortcuts = [
+  { key: 'ArrowLeft', message: PlayPageMessage.Judged({ verdict: 'slop' }) },
+  { key: 'ArrowRight', message: PlayPageMessage.Judged({ verdict: 'kino' }) },
+];
 
 const PlayPageDef = Html.component({
   name: 'PlayPage',
@@ -169,7 +147,7 @@ const PlayPageDef = Html.component({
 /** No answers while one is on its way or the flash still covers the card. */
 const isLocked = (model: PlayPageModel) => model.judged !== null || model.feedback !== null;
 
-const judge = (choice: Choice) =>
+const judge = (verdict: Verdict) =>
   PlayPageDef.update(($) => {
     const { view, playerId } = $.model;
 
@@ -177,22 +155,13 @@ const judge = (choice: Choice) =>
       return $.model;
     }
 
-    return $.evolve({ judged: choice, error: null }).run(SubmitAnswer.make({ playerId, index: view.index, choice }));
+    return $.evolve({ judged: verdict, error: null }).run(SubmitAnswer.make({ playerId, index: view.index, verdict }));
   });
 
-const ModeHint = <M>(h: Html.H<M>, mode: Mode) =>
-  h.p
-    .class('hint')
-    .children(
-      mode === 'swipe'
-        ? 'Swipe left if the code is slop, right if you would keep it.'
-        : 'Two versions of the same code. Tap the one you would keep.',
-    );
-
-const JoinScreen = PlayPageDef.fragment((h, model: PlayPageModel, mode: Mode) =>
+const JoinScreen = PlayPageDef.fragment((h, model: PlayPageModel) =>
   h.main.class('screen join').children(
     h.h1.class('title').children('Spot the Slop'),
-    ModeHint(h, mode),
+    h.p.class('hint').children('Swipe left if the code is slop, right if it is kino.'),
     h.form
       .class('join-form')
       .attr('aria-label', 'Join the game')
@@ -220,13 +189,11 @@ const JoinScreen = PlayPageDef.fragment((h, model: PlayPageModel, mode: Mode) =>
 );
 
 const exitClass = (model: PlayPageModel) => {
-  const judged = model.judged;
-
-  if (judged === null || !Predicate.isTagged(judged, 'Verdict')) {
+  if (model.judged === null) {
     return undefined;
   }
 
-  return judged.verdict === 'slop' ? 'exit-left' : 'exit-right';
+  return model.judged === 'slop' ? 'exit-left' : 'exit-right';
 };
 
 const SwipeCard = PlayPageDef.fragment((h, model: PlayPageModel, key: string, code: PlayerCode) =>
@@ -241,7 +208,7 @@ const SwipeCard = PlayPageDef.fragment((h, model: PlayPageModel, key: string, co
         ),
       )
       .children(
-        h.span.class('swipe-label keep').attr('aria-hidden', 'true').children('Keep →'),
+        h.span.class('swipe-label kino').attr('aria-hidden', 'true').children('Kino →'),
         CodeBlock(h, code),
         h.span.class('swipe-label slop').attr('aria-hidden', 'true').children('← Slop'),
       ),
@@ -249,50 +216,23 @@ const SwipeCard = PlayPageDef.fragment((h, model: PlayPageModel, key: string, co
       h.button
         .class('verdict slop')
         .disabled(isLocked(model))
-        .on('click', PlayPageMessage.Judged({ choice: verdict('slop') }))
+        .on('click', PlayPageMessage.Judged({ verdict: 'slop' }))
         .children('← Slop'),
       h.button
-        .class('verdict keep')
+        .class('verdict kino')
         .disabled(isLocked(model))
-        .on('click', PlayPageMessage.Judged({ choice: verdict('keep') }))
-        .children('Keep →'),
+        .on('click', PlayPageMessage.Judged({ verdict: 'kino' }))
+        .children('Kino →'),
     ),
   ),
 );
 
 type PlayerCode = Parameters<typeof CodeBlock>[1];
 
-const isKept = (model: PlayPageModel, side: Side) =>
-  model.judged !== null && Predicate.isTagged(model.judged, 'Kept') && model.judged.side === side;
-
-const PickCards = PlayPageDef.fragment(
-  (h, model: PlayPageModel, key: string, options: readonly [PlayerCode, PlayerCode]) =>
-    h.div
-      .key(key)
-      .class('pick-area')
-      .children(
-        Arr.map([0, 1] as const, (side) =>
-          h.button
-            .class('card pick-card', isKept(model, side) && 'picked')
-            .attr('aria-label', side === 0 ? 'Keep version A' : 'Keep version B')
-            .disabled(isLocked(model))
-            .on('click', PlayPageMessage.Judged({ choice: kept(side) }))
-            .children(h.span.class('pick-label').children(side === 0 ? 'A' : 'B'), CodeBlock(h, options[side])),
-        ),
-      ),
-);
-
 const SourceLine = <M>(h: Html.H<M>, source: Source) =>
   Source.match(source, {
     Slop: ({ project }) => ProjectBadge(h, project, 'slop from'),
     Good: ({ project }) => ProjectBadge(h, project, 'from'),
-    SlopAndRewrite: ({ project }) =>
-      h.span
-        .class('sources')
-        .children(
-          ProjectBadge(h, project, 'slop from'),
-          h.span.class('project rewrite').children('The other one is our idiomatic rewrite'),
-        ),
   });
 
 const FeedbackOverlay = <M>(h: Html.H<M>, feedback: typeof Feedback.Type, { why, source }: PlayPageModel) =>
@@ -311,20 +251,19 @@ type Playing = typeof PlayerView.cases.Playing.Type;
 const PlayingScreen = PlayPageDef.fragment((h, model: PlayPageModel, playing: Playing) => {
   const key = `${playing.gameId}-${playing.index}-${model.attempt}`;
 
-  return h.main.class('screen playing', `mode-${playing.mode}`).children(
-    h.header
-      .class('status')
-      .children(
-        h.span.class('progress').children(`${playing.index + 1} / ${playing.total}`),
-        h.span.class('score').children(`Score ${playing.score}`),
-      ),
-    CardView.match(playing.card, {
-      SwipeView: ({ code }) => SwipeCard(h, model, key, code),
-      PickView: ({ options }) => PickCards(h, model, key, options),
-    }),
-    model.error !== null && h.p.attr('role', 'alert').class('error').children(model.error),
-    model.feedback !== null && FeedbackOverlay(h, model.feedback, model),
-  );
+  return h.main
+    .class('screen playing')
+    .children(
+      h.header
+        .class('status')
+        .children(
+          h.span.class('progress').children(`${playing.index + 1} / ${playing.total}`),
+          h.span.class('score').children(`Score ${playing.score}`),
+        ),
+      SwipeCard(h, model, key, playing.code),
+      model.error !== null && h.p.attr('role', 'alert').class('error').children(model.error),
+      model.feedback !== null && FeedbackOverlay(h, model.feedback, model),
+    );
 });
 
 type Finished = typeof PlayerView.cases.Finished.Type;
@@ -368,7 +307,7 @@ const playPageView = PlayPageDef.view((h, model) => {
   }
 
   return PlayerView.match(view, {
-    NotJoined: ({ mode }) => JoinScreen(h, model, mode),
+    NotJoined: () => JoinScreen(h, model),
     Playing: (playing) => PlayingScreen(h, model, playing),
     // The last answer gets its reveal too; the done screen waits until it fades.
     Finished: (finished) =>
@@ -418,14 +357,14 @@ export const PlayPageNoDeps = PlayPageDef.make({
 
     FailedJoinGame: ($, { reason }) => $.evolve({ joining: false, error: reason }),
 
-    Judged: ($, { choice }) => $.combine(judge(choice)),
+    Judged: ($, { verdict }) => $.combine(judge(verdict)),
 
     SwipedCard: ($, { event }) => {
       if (!Predicate.isTagged(event, 'Dismissed')) {
         return $.model;
       }
 
-      return $.combine(judge(verdict(event.direction === 'left' ? 'slop' : 'keep')));
+      return $.combine(judge(event.direction === 'left' ? 'slop' : 'kino'));
     },
 
     SucceededSubmitAnswer: ($, { result }) =>
@@ -465,10 +404,7 @@ export const PlayPageNoDeps = PlayPageDef.make({
           Effect.sleep(hasWhy ? '2500 millis' : '900 millis').pipe(Effect.as(PlayPageMessage.ElapsedFeedback())),
         ),
       ),
-    isPlaying(model) &&
-      !isLocked(model) &&
-      model.view !== null &&
-      HtmlSubscription.shortcuts(shortcutsFor(model.view.mode)),
+    isPlaying(model) && !isLocked(model) && HtmlSubscription.shortcuts(shortcuts),
   ],
 
   view: playPageView,

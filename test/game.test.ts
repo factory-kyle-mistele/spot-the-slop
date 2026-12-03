@@ -5,7 +5,6 @@ import * as Option from 'effect/Option';
 import * as Record from 'effect/Record';
 
 import type { CodeLines } from '../src/domain/Code.ts';
-import { highlightedGood, highlightedSnippets } from '../src/domain/HighlightedSnippets.ts';
 import {
   addPlayer,
   boardView,
@@ -18,105 +17,89 @@ import {
   recordAnswer,
   type GameState,
 } from '../src/domain/Game.ts';
-import { CardView, Choice, PlayerView, Source } from '../src/domain/Protocol.ts';
-import { goodSnippets, snippets } from '../src/domain/Snippets.ts';
+import { highlightedGood, highlightedSlop } from '../src/domain/HighlightedSnippets.ts';
+import { PlayerView, Source, type Project, type Verdict } from '../src/domain/Protocol.ts';
+import { goodSnippets, slopSnippets } from '../src/domain/Snippets.ts';
 
-const slopCard = Card.cases.SlopCard.make({ snippetId: 'the-pyramid' });
+const slopCard = Card.cases.SlopCard.make({ slopId: 'the-pyramid' });
 
 const goodCard = Card.cases.GoodCard.make({ goodId: 'good-not-found-is-fine-anything-else-isn-t' });
 
-const goodWhy = Arr.findFirst(
-  goodSnippets,
-  (snippet) => snippet.id === 'good-not-found-is-fine-anything-else-isn-t',
-).pipe(Option.map((snippet) => snippet.why));
-
-const snippetProject = (id: string) =>
-  Arr.findFirst(snippets, (snippet) => snippet.id === id).pipe(
-    Option.map((snippet) => snippet.project),
-    Option.getOrNull,
+const whyOf = (id: string) =>
+  Arr.findFirst([...slopSnippets, ...goodSnippets], (snippet) => snippet.id === id).pipe(
+    Option.map((snippet) => snippet.why),
+    Option.getOrThrow,
   );
 
-const goodProject = (id: string) =>
-  Arr.findFirst(goodSnippets, (snippet) => snippet.id === id).pipe(
-    Option.map((snippet) => snippet.project),
-    Option.getOrNull,
-  );
-
-const pyramidWhy = Arr.findFirst(snippets, (snippet) => snippet.id === 'the-pyramid').pipe(
-  Option.map((snippet) => snippet.why),
-);
-
-const pickCard = Card.cases.PickCard.make({ snippetId: 'the-pyramid', slopSide: 1 });
-
-const slop = Choice.cases.Verdict.make({ verdict: 'slop' });
-
-const keep = Choice.cases.Verdict.make({ verdict: 'keep' });
-
-const swipeGame = newGame({ gameId: 'game-1', mode: 'swipe', now: 0 });
+const game0 = newGame('game-1', 0);
 
 const withPlayer = (game: GameState, playerId: string, now: number) =>
   addPlayer(game, { playerId, name: playerId, cards: [slopCard, goodCard], now });
 
+const answer = (game: GameState, playerId: string, index: number, verdict: Verdict, now: number) =>
+  recordAnswer(game, { playerId, index, verdict, now, roll: 0 }).pipe(Option.getOrThrow);
+
 const summary = (view: PlayerView) =>
   PlayerView.match(view, {
     NotJoined: () => ['NotJoined'],
-    Playing: ({ index, total, card }) => ['Playing', index, total, card._tag],
+    Playing: ({ index, total }) => ['Playing', index, total],
     Finished: ({ score, rank, players }) => ['Finished', score, rank, players],
   });
 
-const answer = (game: GameState, playerId: string, index: number, choice: Choice, now: number) =>
-  recordAnswer(game, { playerId, index, choice, now, roll: 0 });
+interface CardInfo {
+  readonly side: 'slop' | 'good';
+  readonly project: Project;
+}
+
+const projectOfCard = (card: Card): CardInfo =>
+  Card.match(card, {
+    SlopCard: ({ slopId }): CardInfo => ({
+      side: 'slop',
+      project: Arr.findFirst(slopSnippets, (snippet) => snippet.id === slopId).pipe(Option.getOrThrow).project,
+    }),
+    GoodCard: ({ goodId }): CardInfo => ({
+      side: 'good',
+      project: Arr.findFirst(goodSnippets, (snippet) => snippet.id === goodId).pipe(Option.getOrThrow).project,
+    }),
+  });
 
 describe('dealCards', () => {
-  it.effect('deals each project about half real slop and half real good code, never our rewrite', () =>
+  it.effect('deals every project about half real slop and half real good code', () =>
     Effect.gen(function* () {
-      const decks = yield* Effect.forEach(Arr.range(1, 20), () => dealCards('swipe'), { concurrency: 1 });
+      const decks = yield* Effect.forEach(Arr.range(1, 20), () => dealCards, { concurrency: 1 });
+      const projectsWithGood = new Set(Arr.map(goodSnippets, (snippet) => snippet.project));
 
       for (const deck of decks) {
-        assert.strictEqual(deck.length, snippets.length);
+        assert.strictEqual(deck.length, slopSnippets.length);
 
-        for (const project of new Set(Arr.map(snippets, (snippet) => snippet.project))) {
-          const slopShown = Arr.filter(deck, (card) =>
-            Card.match(card, {
-              SlopCard: ({ snippetId }) => snippetProject(snippetId) === project,
-              GoodCard: () => false,
-              PickCard: () => false,
-            }),
-          ).length;
+        const cards = Arr.map(deck, projectOfCard);
 
-          const goodShown = Arr.filter(deck, (card) =>
-            Card.match(card, {
-              SlopCard: () => false,
-              GoodCard: ({ goodId }) => goodProject(goodId) === project,
-              PickCard: () => false,
-            }),
-          ).length;
+        for (const project of projectsWithGood) {
+          const slop = Arr.filter(cards, (card) => card.project === project && card.side === 'slop').length;
+          const good = Arr.filter(cards, (card) => card.project === project && card.side === 'good').length;
 
-          assert.isAtLeast(slopShown, 1, `${project} has no slop card`);
-          assert.isAtLeast(goodShown, 1, `${project} has no good card`);
-          assert.isAtMost(Math.abs(slopShown - goodShown), 1, `${project} is lopsided`);
+          assert.isAtLeast(slop, 1, `${project} has no slop card`);
+          assert.isAtLeast(good, 1, `${project} has no good card`);
+          assert.isAtMost(Math.abs(slop - good), 1, `${project} is lopsided`);
         }
       }
     }),
   );
 
-  it.effect('deals one pair per snippet in pick mode', () =>
+  it.effect("deals every one of Michael Arnaldi's slop cards in every game", () =>
     Effect.gen(function* () {
-      const cards = yield* dealCards('pick');
+      const arnaldi = Arr.filter(slopSnippets, (snippet) => snippet.project === 'arnaldi');
+      const deck = yield* dealCards;
 
-      assert.strictEqual(cards.length, snippets.length);
-      assert.isTrue(Arr.every(cards, Card.guards.PickCard));
-      assert.deepStrictEqual(
-        new Set(Arr.flatMap(cards, (card) => (Card.guards.PickCard(card) ? [card.snippetId] : []))).size,
-        snippets.length,
-      );
+      assert.strictEqual(arnaldi.length, 2);
+      assert.strictEqual(Arr.filter(Arr.map(deck, projectOfCard), (card) => card.project === 'arnaldi').length, 2);
     }),
   );
 });
 
 describe('addPlayer', () => {
   it('keeps the progress of a player who joins again', () => {
-    const answered = answer(withPlayer(swipeGame, 'ada', 1), 'ada', 0, slop, 2).pipe(Option.getOrThrow).game;
+    const answered = answer(withPlayer(game0, 'ada', 1), 'ada', 0, 'slop', 2).game;
     const rejoined = addPlayer(answered, { playerId: 'ada', name: 'Ada again', cards: [], now: 3 });
 
     assert.deepStrictEqual(rejoined, answered);
@@ -124,10 +107,9 @@ describe('addPlayer', () => {
 });
 
 describe('recordAnswer', () => {
-  it('scores a swipe verdict against the card', () => {
-    const game = withPlayer(swipeGame, 'ada', 1);
-    const first = answer(game, 'ada', 0, slop, 2).pipe(Option.getOrThrow);
-    const second = answer(first.game, 'ada', 1, slop, 3).pipe(Option.getOrThrow);
+  it('scores slop as slop and good code as kino', () => {
+    const first = answer(withPlayer(game0, 'ada', 1), 'ada', 0, 'slop', 2);
+    const second = answer(first.game, 'ada', 1, 'slop', 3);
 
     assert.isTrue(first.correct);
     assert.isFalse(second.correct);
@@ -140,110 +122,51 @@ describe('recordAnswer', () => {
     });
   });
 
-  it('scores a pick by the side the player kept', () => {
-    const game = addPlayer(newGame({ gameId: 'game-2', mode: 'pick', now: 0 }), {
-      playerId: 'ada',
-      name: 'Ada',
-      cards: [pickCard, pickCard],
-      now: 1,
-    });
-
-    const keptFix = answer(game, 'ada', 0, Choice.cases.Kept.make({ side: 0 }), 2).pipe(Option.getOrThrow);
-    const keptSlop = answer(keptFix.game, 'ada', 1, Choice.cases.Kept.make({ side: 1 }), 3).pipe(Option.getOrThrow);
-
-    assert.isTrue(keptFix.correct);
-    assert.isFalse(keptSlop.correct);
-  });
-
-  it('explains every slop card, and says what good code does well, after a "not slop" line when called slop', () => {
-    const game = addPlayer(swipeGame, {
+  it('explains slop, says what good code does well, and adds a "not slop" line when good code is called slop', () => {
+    const game = addPlayer(game0, {
       playerId: 'ada',
       name: 'Ada',
       cards: [slopCard, goodCard, slopCard, goodCard],
       now: 1,
     });
 
-    const calledSlop = answer(game, 'ada', 0, slop, 2).pipe(Option.getOrThrow);
-    const keptGood = answer(calledSlop.game, 'ada', 1, keep, 3).pipe(Option.getOrThrow);
-    const keptSlop = answer(keptGood.game, 'ada', 2, keep, 4).pipe(Option.getOrThrow);
-    const calledGoodSlop = answer(keptSlop.game, 'ada', 3, slop, 5).pipe(Option.getOrThrow);
+    const calledSlop = answer(game, 'ada', 0, 'slop', 2);
+    const calledKino = answer(calledSlop.game, 'ada', 1, 'kino', 3);
+    const slopCalledKino = answer(calledKino.game, 'ada', 2, 'kino', 4);
+    const goodCalledSlop = answer(slopCalledKino.game, 'ada', 3, 'slop', 5);
 
-    assert.deepStrictEqual(calledSlop.why, pyramidWhy);
-    assert.isTrue(keptGood.correct);
-    assert.deepStrictEqual(keptGood.why, goodWhy);
-    assert.isFalse(keptSlop.correct);
-    assert.deepStrictEqual(keptSlop.why, pyramidWhy);
-    assert.isFalse(calledGoodSlop.correct);
-    assert.deepStrictEqual(
-      calledGoodSlop.why,
-      Option.map(goodWhy, (why) => `${notSlopLines[0]} ${why}`),
-    );
+    assert.strictEqual(calledSlop.why, whyOf('the-pyramid'));
+    assert.strictEqual(calledKino.why, whyOf('good-not-found-is-fine-anything-else-isn-t'));
+    assert.isFalse(slopCalledKino.correct);
+    assert.strictEqual(slopCalledKino.why, whyOf('the-pyramid'));
+    assert.isFalse(goodCalledSlop.correct);
+    assert.strictEqual(goodCalledSlop.why, `${notSlopLines[0]} ${whyOf('good-not-found-is-fine-anything-else-isn-t')}`);
   });
 
-  it('credits real slop and real good code to their project, and marks a pick pair as slop beside our rewrite', () => {
-    const game = addPlayer(swipeGame, { playerId: 'ada', name: 'Ada', cards: [slopCard, goodCard], now: 1 });
+  it('credits real slop and real good code to their project', () => {
+    const onSlop = answer(withPlayer(game0, 'ada', 1), 'ada', 0, 'slop', 2);
+    const onGood = answer(onSlop.game, 'ada', 1, 'kino', 3);
 
-    const pickGame = addPlayer(newGame({ gameId: 'game-4', mode: 'pick', now: 0 }), {
-      playerId: 'ada',
-      name: 'Ada',
-      cards: [pickCard],
-      now: 1,
-    });
-
-    const onSlop = answer(game, 'ada', 0, slop, 2).pipe(Option.getOrThrow);
-    const onGood = answer(onSlop.game, 'ada', 1, keep, 3).pipe(Option.getOrThrow);
-    const onPick = answer(pickGame, 'ada', 0, Choice.cases.Kept.make({ side: 0 }), 2).pipe(Option.getOrThrow);
-
-    assert.deepStrictEqual(onSlop.source, Option.some(Source.cases.Slop.make({ project: 't3code' })));
-    assert.deepStrictEqual(onGood.source, Option.some(Source.cases.Good.make({ project: 't3code' })));
-    assert.deepStrictEqual(onPick.source, Option.some(Source.cases.SlopAndRewrite.make({ project: 't3code' })));
+    assert.deepStrictEqual(onSlop.source, Source.cases.Slop.make({ project: 't3code' }));
+    assert.deepStrictEqual(onGood.source, Source.cases.Good.make({ project: 't3code' }));
   });
 
-  it('explains every pick, right or wrong', () => {
-    const game = addPlayer(newGame({ gameId: 'game-3', mode: 'pick', now: 0 }), {
-      playerId: 'ada',
-      name: 'Ada',
-      cards: [pickCard, pickCard],
-      now: 1,
-    });
+  it('ignores a repeated answer, an unknown player and a finished deck', () => {
+    const game = withPlayer(game0, 'ada', 1);
+    const once = answer(game, 'ada', 0, 'slop', 2).game;
+    const done = answer(once, 'ada', 1, 'kino', 3).game;
 
-    const keptFix = answer(game, 'ada', 0, Choice.cases.Kept.make({ side: 0 }), 2).pipe(Option.getOrThrow);
-    const keptSlop = answer(keptFix.game, 'ada', 1, Choice.cases.Kept.make({ side: 1 }), 3).pipe(Option.getOrThrow);
-
-    assert.deepStrictEqual(
-      keptFix.why,
-      Option.some('Ternaries inside flatMap inside ternaries: callback hell rebuilt in Effect.'),
-    );
-    assert.deepStrictEqual(
-      keptSlop.why,
-      Option.some('Ternaries inside flatMap inside ternaries: callback hell rebuilt in Effect.'),
-    );
-  });
-
-  it('ignores a repeated answer to the same card', () => {
-    const game = answer(withPlayer(swipeGame, 'ada', 1), 'ada', 0, slop, 2).pipe(Option.getOrThrow).game;
-
-    assert.isTrue(Option.isNone(answer(game, 'ada', 0, keep, 3)));
-  });
-
-  it('ignores an unknown player, a finished deck and a choice from the other mode', () => {
-    const game = withPlayer(swipeGame, 'ada', 1);
-
-    const done = answer(answer(game, 'ada', 0, slop, 2).pipe(Option.getOrThrow).game, 'ada', 1, keep, 3).pipe(
-      Option.getOrThrow,
-    ).game;
-
-    assert.isTrue(Option.isNone(answer(game, 'bob', 0, slop, 2)));
-    assert.isTrue(Option.isNone(answer(done, 'ada', 2, slop, 4)));
-    assert.isTrue(Option.isNone(answer(game, 'ada', 0, Choice.cases.Kept.make({ side: 0 }), 2)));
+    assert.isTrue(Option.isNone(recordAnswer(once, { playerId: 'ada', index: 0, verdict: 'kino', now: 3, roll: 0 })));
+    assert.isTrue(Option.isNone(recordAnswer(game, { playerId: 'bob', index: 0, verdict: 'slop', now: 2, roll: 0 })));
+    assert.isTrue(Option.isNone(recordAnswer(done, { playerId: 'ada', index: 2, verdict: 'slop', now: 4, roll: 0 })));
   });
 });
 
 describe('ranking', () => {
   it('ranks by score, then by who reached that score first', () => {
-    const joined = withPlayer(withPlayer(withPlayer(swipeGame, 'ada', 1), 'bob', 2), 'cy', 3);
-    const bobScores = answer(joined, 'bob', 0, slop, 10).pipe(Option.getOrThrow).game;
-    const adaScores = answer(bobScores, 'ada', 0, slop, 20).pipe(Option.getOrThrow).game;
+    const joined = withPlayer(withPlayer(withPlayer(game0, 'ada', 1), 'bob', 2), 'cy', 3);
+    const bobScores = answer(joined, 'bob', 0, 'slop', 10).game;
+    const adaScores = answer(bobScores, 'ada', 0, 'slop', 20).game;
 
     assert.deepStrictEqual(
       Arr.map(ranking(adaScores), (player) => player.id),
@@ -254,43 +177,18 @@ describe('ranking', () => {
 
 describe('playerView', () => {
   it('walks a player from not joined, through the deck, to a finished rank', () => {
-    const notJoined = playerView(swipeGame, 'ada');
-    const game = withPlayer(withPlayer(swipeGame, 'bob', 1), 'ada', 2);
+    const notJoined = playerView(game0, 'ada');
+    const game = withPlayer(withPlayer(game0, 'bob', 1), 'ada', 2);
     const playing = playerView(game, 'ada');
-
-    const done = answer(answer(game, 'ada', 0, slop, 3).pipe(Option.getOrThrow).game, 'ada', 1, keep, 4).pipe(
-      Option.getOrThrow,
-    ).game;
-
-    const finished = playerView(done, 'ada');
+    const done = answer(answer(game, 'ada', 0, 'slop', 3).game, 'ada', 1, 'kino', 4).game;
 
     assert.isTrue(PlayerView.guards.NotJoined(notJoined));
-    assert.deepStrictEqual(summary(playing), ['Playing', 0, 2, 'SwipeView']);
-    assert.deepStrictEqual(summary(finished), ['Finished', 2, 1, 2]);
-  });
-
-  it('shows a pick card with the slop on the side the deck chose', () => {
-    const game = addPlayer(newGame({ gameId: 'game-2', mode: 'pick', now: 0 }), {
-      playerId: 'ada',
-      name: 'Ada',
-      cards: [pickCard],
-      now: 1,
-    });
-
-    const view = playerView(game, 'ada');
-    const { slop: slopCode, fixed: fixedCode } = highlightedSnippets['the-pyramid'];
-
-    const options = PlayerView.match(view, {
-      Playing: ({ card }) => CardView.match(card, { PickView: ({ options }) => options, SwipeView: () => [] }),
-      NotJoined: () => [],
-      Finished: () => [],
-    });
-
-    assert.deepStrictEqual(options, [fixedCode, slopCode]);
+    assert.deepStrictEqual(summary(playing), ['Playing', 0, 2]);
+    assert.deepStrictEqual(summary(playerView(done, 'ada')), ['Finished', 2, 1, 2]);
   });
 });
 
-describe('highlightedSnippets', () => {
+describe('highlighted snippets', () => {
   const text = (lines: CodeLines) =>
     Arr.join(
       Arr.map(lines, (line) =>
@@ -302,10 +200,9 @@ describe('highlightedSnippets', () => {
       '\n',
     );
 
-  it('matches Snippets.ts (run `pnpm snippets` after editing it)', () => {
-    for (const snippet of snippets) {
-      assert.strictEqual(text(highlightedSnippets[snippet.id].slop), snippet.slop);
-      assert.strictEqual(text(highlightedSnippets[snippet.id].fixed), snippet.fixed);
+  it('match Snippets.ts (run `pnpm snippets` after editing it)', () => {
+    for (const snippet of slopSnippets) {
+      assert.strictEqual(text(highlightedSlop[snippet.id]), snippet.code);
     }
 
     for (const snippet of goodSnippets) {
@@ -313,8 +210,8 @@ describe('highlightedSnippets', () => {
     }
 
     assert.deepStrictEqual(
-      Record.keys(highlightedSnippets),
-      Arr.map(snippets, (snippet) => snippet.id),
+      Record.keys(highlightedSlop),
+      Arr.map(slopSnippets, (snippet) => snippet.id),
     );
     assert.deepStrictEqual(
       Record.keys(highlightedGood),

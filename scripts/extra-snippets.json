@@ -1,0 +1,19 @@
+{
+  "note": "Repo-owned slop cards that aren't in the shared snippets.json. Real Effect code by Michael Arnaldi, verbatim apart from trimming.",
+  "slop": [
+    {
+      "title": "Three casts that do nothing",
+      "repo": "Michael Arnaldi",
+      "permalink": "https://github.com/Effect-TS/effect-smol/blob/5480c713956d0c4a00ae473f18d3924218795a1d/packages/effect/src/unstable/rpc/RpcClient.ts#L300-L302",
+      "slop": "for (const [id, entry] of entries) {\n  entries.delete(id)\n  if (entry._tag === \"Queue\") {\n    yield* (exit._tag === \"Success\"\n      ? Queue.end(entry.queue as any)\n      : Queue.failCause(entry.queue as any, exit.cause)) as Effect.Effect<void>\n  } else {\n    entry.resume(exit)\n  }\n}",
+      "why": "Casts entry.queue to any when it's already a Queue, then casts the result too. 290 lines later he wrote it without casts."
+    },
+    {
+      "title": "Ten non-null assertions in one triple loop",
+      "repo": "Michael Arnaldi",
+      "permalink": "https://github.com/Effect-TS/effect-smol/blob/8df2d73a024b5d4cbf6f47633b94f1183883c859/packages/effect/src/Graph.ts#L2318-L2331",
+      "slop": "for (const k of allNodes) {\n  for (const i of allNodes) {\n    for (const j of allNodes) {\n      const distIK = dist.get(i)!.get(k)!\n      const distKJ = dist.get(k)!.get(j)!\n      const distIJ = dist.get(i)!.get(j)!\n      if (distIK !== Infinity && distKJ !== Infinity && distIK + distKJ < distIJ) {\n        dist.get(i)!.set(j, distIK + distKJ)\n        next.get(i)!.set(j, next.get(i)!.get(k)!)\n      }\n    }\n  }\n}",
+      "why": "An n×n matrix stored as a Map of Maps, so every lookup needs a !. Ten of them."
+    }
+  ]
+}

@@ -6,7 +6,7 @@
   --text: #e6edf3;
   --muted: #8b949e;
   --slop: #f85149;
-  --keep: #3fb950;
+  --kino: #3fb950;
   --accent: #a371f7;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: dark;
@@ -46,7 +46,7 @@ button:disabled {
   font-size: clamp(2rem, 8vw, 3.5rem);
   font-weight: 800;
   letter-spacing: -0.03em;
-  background: linear-gradient(90deg, var(--slop), var(--accent) 50%, var(--keep));
+  background: linear-gradient(90deg, var(--slop), var(--accent) 50%, var(--kino));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -212,60 +212,12 @@ button:disabled {
   background: var(--slop);
 }
 
-.verdict.keep {
-  background: var(--keep);
+.verdict.kino {
+  background: var(--kino);
 }
 
 .verdict:disabled {
   opacity: 0.4;
-}
-
-/* Pick mode */
-
-.pick-area {
-  flex: 1;
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: 1fr 1fr;
-  align-content: center;
-}
-
-@media (orientation: portrait) {
-  .pick-area {
-    grid-template-columns: 1fr;
-  }
-}
-
-.pick-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  position: relative;
-  padding-top: 2.25rem;
-  transition:
-    border-color 0.15s ease,
-    transform 0.15s ease;
-}
-
-.pick-card:not(:disabled):hover {
-  border-color: var(--accent);
-}
-
-.pick-card:not(:disabled):active {
-  transform: scale(0.98);
-}
-
-.pick-card.picked {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
-}
-
-.pick-label {
-  position: absolute;
-  top: 0.6rem;
-  left: 1rem;
-  font-weight: 800;
-  color: var(--muted);
 }
 
 /* Feedback */
@@ -352,32 +304,6 @@ button:disabled {
 .current {
   color: var(--muted);
   margin: 0;
-}
-
-.modes {
-  display: grid;
-  gap: 0.75rem;
-  width: min(100%, 28rem);
-}
-
-.mode {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  text-align: left;
-  padding: 1rem;
-  border-radius: 14px;
-  border: 2px solid var(--border);
-  background: var(--panel);
-}
-
-.mode span {
-  color: var(--muted);
-}
-
-.mode.selected {
-  border-color: var(--accent);
-  background: var(--panel-2);
 }
 
 .notice {
@@ -561,30 +487,12 @@ button:disabled {
   pointer-events: none;
 }
 
-.swipe-label.keep {
+.swipe-label.kino {
   right: calc(100% + 1.5rem);
-  color: var(--keep);
+  color: var(--kino);
 }
 
 .swipe-label.slop {
   left: calc(100% + 1.5rem);
   color: var(--slop);
-}
-
-.sources {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.sources .project {
-  margin-top: 0;
-}
-
-.rewrite {
-  margin-top: 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-  opacity: 0.85;
 }
