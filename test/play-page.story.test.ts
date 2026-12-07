@@ -222,11 +222,13 @@ describe('PlayPage view', () => {
         .expect(Locator.text('Wrong'))
         .toBeAbsent()
         .expect(Locator.text('Done!'))
-        .toExist();
+        .toExist()
+        .expect(Locator.className('big-score'))
+        .toHaveText('0/1');
     }),
   );
 
-  it.effect('shows the live rank while playing', () =>
+  it.effect('shows the score out of the cards dealt, and the live rank, while playing', () =>
     Effect.gen(function* () {
       const scene = yield* Scene.make(PlayPageNoDeps, {});
 
@@ -234,6 +236,10 @@ describe('PlayPage view', () => {
         .expectExact(LoadPlayer)
         .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: playing(0) }))
         .expectMount(Swipe.TrackSwipe({ directions: ['left', 'right'], distance: 80 }))
+        .expect(Locator.className('progress'))
+        .toHaveText('Card 1 of 20')
+        .expect(Locator.className('score'))
+        .toHaveText('Score 0/20')
         .expect(Locator.className('live-rank'))
         .toBeAbsent()
         .subscription(

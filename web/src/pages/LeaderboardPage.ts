@@ -45,54 +45,50 @@ const Row = <M>(h: Html.H<M>, standing: Standing, rank: number) =>
             .class('bar-fill')
             .style({ width: `${standing.total === 0 ? 0 : (standing.answered / standing.total) * 100}%` }),
         ),
-      h.span.class('points').children(String(standing.score)),
+      h.span.class('points').children(`${standing.score}/${standing.total}`),
     );
 
-export const LeaderboardPage = Html.component({
+export const LeaderboardPageNoDeps = Html.component({
   name: 'LeaderboardPage',
   props: Schema.Struct({ joinUrl: Schema.String }),
   model: Schema.Struct({ board: Schema.NullOr(BoardView) }),
   message: LeaderboardMessage,
   restore: false,
-})
-  .make({
-    init: () => ({ board: null }),
+}).make({
+  init: () => ({ board: null }),
 
-    update: {
-      // Rows carry view-transition names, so the browser slides each one to its new rank.
-      ReceivedBoard: ($, { board }) => $.evolve({ board }).viewTransition(['rank']),
-    },
+  update: {
+    // Rows carry view-transition names, so the browser slides each one to its new rank.
+    ReceivedBoard: ($, { board }) => $.evolve({ board }).viewTransition(['rank']),
+  },
 
-    subscriptions: () => [Subscription.make('board', boardUpdates)],
+  subscriptions: () => [Subscription.make('board', boardUpdates)],
 
-    view: (h, model) => {
-      const standings = model.board?.standings ?? [];
+  view: (h, model) => {
+    const standings = model.board?.standings ?? [];
 
-      return h.main
-        .class('leaderboard')
-        .children(
-          h.section
-            .class('join-panel')
-            .children(
-              h.h1.class('title').children('Spot the Slop'),
-              QrCode(h, h.props.joinUrl),
-              h.p.class('join-url').children(displayUrl(h.props.joinUrl)),
-              h.p
-                .class('player-count')
-                .children(`${standings.length} ${standings.length === 1 ? 'player' : 'players'}`),
-            ),
-          h.section
-            .class('ranking')
-            .children(
-              standings.length === 0
-                ? h.p.class('waiting').children('Waiting for players…')
-                : h.ol
-                    .class('rows')
-                    .children(
-                      Arr.map(Arr.take(standings, shownRows), (standing, index) => Row(h, standing, index + 1)),
-                    ),
-            ),
-        );
-    },
-  })
-  .pipe(Component.provide(BoardFeed.layer));
+    return h.main
+      .class('leaderboard')
+      .children(
+        h.section
+          .class('join-panel')
+          .children(
+            h.h1.class('title').children('Spot the Slop'),
+            QrCode(h, h.props.joinUrl),
+            h.p.class('join-url').children(displayUrl(h.props.joinUrl)),
+            h.p.class('player-count').children(`${standings.length} ${standings.length === 1 ? 'player' : 'players'}`),
+          ),
+        h.section
+          .class('ranking')
+          .children(
+            standings.length === 0
+              ? h.p.class('waiting').children('Waiting for players…')
+              : h.ol
+                  .class('rows')
+                  .children(Arr.map(Arr.take(standings, shownRows), (standing, index) => Row(h, standing, index + 1))),
+          ),
+      );
+  },
+});
+
+export const LeaderboardPage = LeaderboardPageNoDeps.pipe(Component.provide(BoardFeed.layer));

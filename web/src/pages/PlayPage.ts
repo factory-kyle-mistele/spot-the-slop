@@ -264,8 +264,8 @@ const PlayingScreen = PlayPageDef.fragment((h, model: PlayPageModel, playing: Pl
     h.header
       .class('status')
       .children(
-        h.span.class('progress').children(`${playing.index + 1} / ${playing.total}`),
-        h.span.class('score').children(`Score ${playing.score}`),
+        h.span.class('progress').children(`Card ${playing.index + 1} of ${playing.total}`),
+        h.span.class('score').children(`Score ${playing.score}/${playing.total}`),
       ),
     SwipeCard(h, model, key, playing.code),
     model.error !== null && h.p.attr('role', 'alert').class('error').children(model.error),
@@ -289,7 +289,7 @@ const FinishedScreen = PlayPageDef.fragment((h, model: PlayPageModel, finished: 
     .class('screen finished')
     .children(
       h.h1.class('title').children('Done!'),
-      h.p.class('big-score').children(`${finished.score} / ${finished.total}`),
+      h.p.class('big-score').children(`${finished.score}/${finished.total}`),
       h.p.class('rank').children(`#${rank} of ${players}`),
       h.p
         .class('hint')
