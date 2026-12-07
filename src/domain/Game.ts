@@ -88,7 +88,7 @@ export const deckSlop = [
 export const deckGood = [
   'good-schema-at-the-provider-boundary',
   'good-not-found-is-fine-anything-else-isn-t',
-  'good-decode-sql-rows-with-a-schema',
+  'good-lookup-failures-become-one-domain-error',
   'good-one-tagged-recovery-with-the-reason',
   'good-a-bounded-retry-schedule',
   'good-decode-at-the-boundary-log-first',
