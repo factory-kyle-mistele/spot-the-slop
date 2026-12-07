@@ -9,8 +9,12 @@ pnpm install     # also installs the git hooks (vp config)
 pnpm check       # format check, lint (oxlint + anti-slop + @effect/tsgo + type check on tsrs), tests. Run before finishing any change.
 pnpm check:full  # check plus the paid Jev rules and the integrity check
 pnpm dev         # alchemy dev: Worker and Durable Object in local workerd, Vite dev server for the frontend
-pnpm deploy      # alchemy deploy to Cloudflare. Ask Kyle first.
+pnpm alchemy deploy --stage prod   # deploy to Cloudflare. Ask Kyle first.
+pnpm alchemy destroy --stage prod  # tear down the prod stage. Ask Kyle first.
 ```
+
+`pnpm deploy` and `pnpm destroy` are not this project's commands: `pnpm deploy` is pnpm's own workspace command and never
+reaches Alchemy. Always run Alchemy through `pnpm alchemy`.
 
 ## Layout
 
