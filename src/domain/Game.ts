@@ -7,7 +7,7 @@ import * as Record from 'effect/Record';
 import * as Schema from 'effect/Schema';
 
 import { highlightedGood, highlightedSlop } from './HighlightedSnippets.ts';
-import { PlayerView, Source, type BoardView, type Project, type Verdict } from './Protocol.ts';
+import { PlayerView, Source, type BoardView, type Verdict } from './Protocol.ts';
 import { goodSnippets, slopSnippets } from './Snippets.ts';
 
 export const SlopId = Schema.Literals(Arr.map(slopSnippets, (snippet) => snippet.id));
@@ -69,30 +69,44 @@ export interface AnsweredGame {
 
 export const newGame = (gameId: string, now: number): GameState => ({ gameId, startedAt: now, players: [] });
 
-const projects = Arr.dedupe(Arr.map(slopSnippets, (snippet) => snippet.project));
+/** The slop every player judges. A typo in an id fails the type check. */
+export const deckSlop = [
+  'the-pyramid',
+  'instanceof-ladder-inside-catch',
+  'detecting-interruption-with-a-regex',
+  're-wrapping-an-error-then-throw',
+  'effect-promise-around-a-write-that-can-fail',
+  'as-unknown-as-effect',
+  'a-hand-written-tag-interface',
+  'try-catch-inside-an-effect-generator',
+  'a-four-deep-ternary-on-tag',
+  'ten-non-null-assertions-in-one-triple-loop',
+  'three-casts-that-do-nothing',
+] as const satisfies ReadonlyArray<typeof SlopId.Type>;
+
+/** The good code every player judges. A typo in an id fails the type check. */
+export const deckGood = [
+  'good-schema-at-the-provider-boundary',
+  'good-not-found-is-fine-anything-else-isn-t',
+  'good-decode-sql-rows-with-a-schema',
+  'good-one-tagged-recovery-with-the-reason',
+  'good-a-bounded-retry-schedule',
+  'good-decode-at-the-boundary-log-first',
+  'good-match-tags-over-error-reasons',
+  'good-decode-the-response-body-with-a-schema',
+  'good-a-retry-policy-that-gives-up',
+] as const satisfies ReadonlyArray<typeof GoodId.Type>;
+
+const deck: ReadonlyArray<Card> = Arr.appendAll(
+  Arr.map(deckSlop, (slopId) => Card.cases.SlopCard.make({ slopId })),
+  Arr.map(deckGood, (goodId) => Card.cases.GoodCard.make({ goodId })),
+);
 
 /**
- * One project's share of the deck: as many cards as it has slop, about half its slop and half its real good code, so
- * every project shows up on both sides in every game. A project with no good code deals all its slop.
+ * Every player gets the same cards, so scores compare fairly, in their own order, so neighbors can't copy. Snippets
+ * left out of the deck stay in Snippets.ts but are never dealt.
  */
-const dealProject = Effect.fn('game.deal_project')(function* (project: Project) {
-  const slop = yield* Random.shuffle(Arr.filter(slopSnippets, (snippet) => snippet.project === project));
-  const good = yield* Random.shuffle(Arr.filter(goodSnippets, (snippet) => snippet.project === project));
-  const extraSlop = yield* Random.nextBoolean;
-  const half = extraSlop ? Math.ceil(slop.length / 2) : Math.floor(slop.length / 2);
-  const slopCount = good.length === 0 ? slop.length : half;
-
-  return Arr.appendAll(
-    Arr.map(Arr.take(slop, slopCount), (snippet) => Card.cases.SlopCard.make({ slopId: snippet.id })),
-    Arr.map(Arr.take(good, slop.length - slopCount), (snippet) => Card.cases.GoodCard.make({ goodId: snippet.id })),
-  );
-});
-
-export const dealCards = Effect.gen(function* () {
-  const shares = yield* Effect.forEach(projects, dealProject, { concurrency: 1 });
-
-  return yield* Random.shuffle(Arr.flatten(shares));
-}).pipe(Effect.withSpan('game.deal_cards'));
+export const dealCards = Random.shuffle(deck).pipe(Effect.withSpan('game.deal_cards'));
 
 const findPlayer = (game: GameState, playerId: string) =>
   Arr.findFirst(game.players, (player) => player.id === playerId);

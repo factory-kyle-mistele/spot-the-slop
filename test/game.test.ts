@@ -2,7 +2,10 @@ import { assert, describe, it } from '@effect/vitest';
 import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import * as Order from 'effect/Order';
+import * as Predicate from 'effect/Predicate';
 import * as Record from 'effect/Record';
+import * as Schema from 'effect/Schema';
 
 import type { CodeLines } from '../src/domain/Code.ts';
 import {
@@ -10,12 +13,14 @@ import {
   boardView,
   Card,
   dealCards,
+  deckGood,
+  deckSlop,
+  GameState,
   newGame,
   notSlopLines,
   playerView,
   ranking,
   recordAnswer,
-  type GameState,
 } from '../src/domain/Game.ts';
 import { highlightedGood, highlightedSlop } from '../src/domain/HighlightedSnippets.ts';
 import { PlayerView, Source, type Project, type Verdict } from '../src/domain/Protocol.ts';
@@ -63,36 +68,66 @@ const projectOfCard = (card: Card): CardInfo =>
     }),
   });
 
+const cardId = (card: Card) =>
+  Card.match(card, {
+    SlopCard: ({ slopId }) => slopId,
+    GoodCard: ({ goodId }) => goodId,
+  });
+
 describe('dealCards', () => {
-  it.effect('deals every project about half real slop and half real good code', () =>
+  it.effect('deals every player the same 20 cards, once each, from all 8 projects', () =>
     Effect.gen(function* () {
+      const expected = Arr.sort([...deckSlop, ...deckGood], Order.String);
       const decks = yield* Effect.forEach(Arr.range(1, 20), () => dealCards, { concurrency: 1 });
-      const projectsWithGood = new Set(Arr.map(goodSnippets, (snippet) => snippet.project));
 
       for (const deck of decks) {
-        assert.strictEqual(deck.length, slopSnippets.length);
+        const ids = Arr.map(deck, cardId);
 
-        const cards = Arr.map(deck, projectOfCard);
-
-        for (const project of projectsWithGood) {
-          const slop = Arr.filter(cards, (card) => card.project === project && card.side === 'slop').length;
-          const good = Arr.filter(cards, (card) => card.project === project && card.side === 'good').length;
-
-          assert.isAtLeast(slop, 1, `${project} has no slop card`);
-          assert.isAtLeast(good, 1, `${project} has no good card`);
-          assert.isAtMost(Math.abs(slop - good), 1, `${project} is lopsided`);
-        }
+        assert.strictEqual(deck.length, 20);
+        assert.strictEqual(new Set(ids).size, 20);
+        assert.deepStrictEqual(Arr.sort(ids, Order.String), expected);
+        assert.deepStrictEqual(
+          new Set(Arr.map(deck, (card) => projectOfCard(card).project)),
+          new Set<Project>(['alchemy', 'executor', 'opencode', 't3code', 'distilled', 'humanlayer', 'warp', 'arnaldi']),
+        );
       }
+
+      assert.strictEqual(Arr.filter(decks[0] ?? [], Predicate.isTagged('SlopCard')).length, 11);
     }),
   );
 
-  it.effect("deals every one of Michael Arnaldi's slop cards in every game", () =>
+  it.effect('shuffles the deck into a different order per player', () =>
     Effect.gen(function* () {
-      const arnaldi = Arr.filter(slopSnippets, (snippet) => snippet.project === 'arnaldi');
-      const deck = yield* dealCards;
+      const decks = yield* Effect.forEach(Arr.range(1, 20), () => dealCards, { concurrency: 1 });
+      const orders = new Set(Arr.map(decks, (deck) => Arr.join(Arr.map(deck, cardId), ',')));
 
-      assert.strictEqual(arnaldi.length, 2);
-      assert.strictEqual(Arr.filter(Arr.map(deck, projectOfCard), (card) => card.project === 'arnaldi').length, 2);
+      assert.isAbove(orders.size, 1);
+    }),
+  );
+
+  it('names only cards that exist', () => {
+    const known = new Set(Arr.map([...slopSnippets, ...goodSnippets], (snippet) => snippet.id));
+
+    for (const id of [...deckSlop, ...deckGood]) {
+      assert.isTrue(known.has(id), `${id} is not a snippet`);
+    }
+  });
+});
+
+describe('a game dealt before the 20-card deck', () => {
+  it.effect('keeps its stored 27 cards, scores out of 27 and keeps playing', () =>
+    Effect.gen(function* () {
+      const oldCards = Arr.map(slopSnippets, (snippet) => Card.cases.SlopCard.make({ slopId: snippet.id }));
+      const before = addPlayer(game0, { playerId: 'kyle', name: 'kyle', cards: oldCards, now: 1 });
+      const stored = yield* Schema.encodeEffect(GameState)(before);
+      const game = yield* Schema.decodeEffect(GameState)(stored);
+      const played = answer(game, 'kyle', 0, 'slop', 2).game;
+      const standing = boardView(played).standings[0];
+
+      assert.strictEqual(oldCards.length, 27);
+      assert.deepStrictEqual(summary(playerView(played, 'kyle')), ['Playing', 1, 27]);
+      assert.strictEqual(standing?.total, 27);
+      assert.strictEqual(standing?.score, 1);
     }),
   );
 });
