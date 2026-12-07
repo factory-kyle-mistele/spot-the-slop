@@ -16,6 +16,7 @@ import { AnswerResult, BoardView, PlayerView, Source, Verdict } from '../../../s
 import { CodeBlock } from '../components/CodeBlock.ts';
 import { AppRoute } from '../routes.ts';
 import { ProjectBadge } from '../components/ProjectBadge.ts';
+import { percentOf } from '../components/Score.ts';
 import { BoardFeed } from '../services/BoardFeed.ts';
 import { GameApi } from '../services/GameApi.ts';
 import { PlayerIdentity } from '../services/PlayerIdentity.ts';
@@ -265,7 +266,7 @@ const PlayingScreen = PlayPageDef.fragment((h, model: PlayPageModel, playing: Pl
       .class('status')
       .children(
         h.span.class('progress').children(`Card ${playing.index + 1} of ${playing.total}`),
-        h.span.class('score').children(`Score ${playing.score}/${playing.total}`),
+        h.span.class('score').children(`Score ${percentOf(playing.score, playing.total)}%`),
       ),
     SwipeCard(h, model, key, playing.code),
     model.error !== null && h.p.attr('role', 'alert').class('error').children(model.error),
@@ -289,7 +290,7 @@ const FinishedScreen = PlayPageDef.fragment((h, model: PlayPageModel, finished: 
     .class('screen finished')
     .children(
       h.h1.class('title').children('Done!'),
-      h.p.class('big-score').children(`${finished.score}/${finished.total}`),
+      h.p.class('big-score').children(`${percentOf(finished.score, finished.total)}%`),
       h.p.class('rank').children(`#${rank} of ${players}`),
       h.p
         .class('hint')

@@ -224,11 +224,13 @@ describe('PlayPage view', () => {
         .expect(Locator.text('Done!'))
         .toExist()
         .expect(Locator.className('big-score'))
-        .toHaveText('0/1');
+        .toHaveText('0%')
+        .expect(Locator.text('0/1'))
+        .toBeAbsent();
     }),
   );
 
-  it.effect('shows the score out of the cards dealt, and the live rank, while playing', () =>
+  it.effect('shows the score as a percent of the cards dealt, and the live rank, while playing', () =>
     Effect.gen(function* () {
       const scene = yield* Scene.make(PlayPageNoDeps, {});
 
@@ -239,7 +241,7 @@ describe('PlayPage view', () => {
         .expect(Locator.className('progress'))
         .toHaveText('Card 1 of 20')
         .expect(Locator.className('score'))
-        .toHaveText('Score 0/20')
+        .toHaveText('Score 0%')
         .expect(Locator.className('live-rank'))
         .toBeAbsent()
         .subscription(

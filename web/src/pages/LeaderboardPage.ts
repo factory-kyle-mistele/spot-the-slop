@@ -9,6 +9,7 @@ import * as Str from 'effect/String';
 
 import { BoardView, type Standing } from '../../../src/domain/Protocol.ts';
 import { QrCode } from '../components/QrCode.ts';
+import { percentOf } from '../components/Score.ts';
 import { BoardFeed } from '../services/BoardFeed.ts';
 
 const shownRows = 10;
@@ -45,7 +46,7 @@ const Row = <M>(h: Html.H<M>, standing: Standing, rank: number) =>
             .class('bar-fill')
             .style({ width: `${standing.total === 0 ? 0 : (standing.answered / standing.total) * 100}%` }),
         ),
-      h.span.class('points').children(`${standing.score}/${standing.total}`),
+      h.span.class('points').children(`${percentOf(standing.score, standing.total)}%`),
     );
 
 export const LeaderboardPageNoDeps = Html.component({
@@ -67,6 +68,21 @@ export const LeaderboardPageNoDeps = Html.component({
   view: (h, model) => {
     const standings = model.board?.standings ?? [];
 
+    // Until the socket brings the first board, the page knows nothing, so it says so instead of "0 players".
+    const ranking = () => {
+      if (model.board === null) {
+        return h.p.class('waiting').children('Connecting…');
+      }
+
+      if (standings.length === 0) {
+        return h.p.class('waiting').children('Waiting for players…');
+      }
+
+      return h.ol
+        .class('rows')
+        .children(Arr.map(Arr.take(standings, shownRows), (standing, index) => Row(h, standing, index + 1)));
+    };
+
     return h.main
       .class('leaderboard')
       .children(
@@ -76,17 +92,12 @@ export const LeaderboardPageNoDeps = Html.component({
             h.h1.class('title').children('Spot the Slop'),
             QrCode(h, h.props.joinUrl),
             h.p.class('join-url').children(displayUrl(h.props.joinUrl)),
-            h.p.class('player-count').children(`${standings.length} ${standings.length === 1 ? 'player' : 'players'}`),
+            model.board !== null &&
+              h.p
+                .class('player-count')
+                .children(`${standings.length} ${standings.length === 1 ? 'player' : 'players'}`),
           ),
-        h.section
-          .class('ranking')
-          .children(
-            standings.length === 0
-              ? h.p.class('waiting').children('Waiting for players…')
-              : h.ol
-                  .class('rows')
-                  .children(Arr.map(Arr.take(standings, shownRows), (standing, index) => Row(h, standing, index + 1))),
-          ),
+        h.section.class('ranking').children(ranking()),
       );
   },
 });
