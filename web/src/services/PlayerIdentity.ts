@@ -6,7 +6,12 @@ import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 
 const playerIdKey = 'spot-the-slop/player-id';
 
-/** This browser's player id, made once and kept in storage so a refresh resumes the game. */
+const nameKey = 'spot-the-slop/name';
+
+/**
+ * This browser's player id, made once and kept in storage so a refresh resumes the game, and the name it last joined
+ * with, so a new game can offer it again.
+ */
 export class PlayerIdentity extends Context.Service<PlayerIdentity>()('spot-the-slop/web/src/services/PlayerIdentity', {
   make: Effect.gen(function* () {
     const store = yield* KeyValueStore.KeyValueStore;
@@ -26,7 +31,15 @@ export class PlayerIdentity extends Context.Service<PlayerIdentity>()('spot-the-
       return fresh;
     }).pipe(Effect.withSpan('player_identity.player_id'));
 
-    return { playerId };
+    const savedName = store.get(nameKey).pipe(
+      Effect.map((name) => name ?? ''),
+      Effect.withSpan('player_identity.saved_name'),
+    );
+
+    const rememberName = (name: string) =>
+      store.set(nameKey, name).pipe(Effect.withSpan('player_identity.remember_name'));
+
+    return { playerId, savedName, rememberName };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make);

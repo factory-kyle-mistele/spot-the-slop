@@ -32,7 +32,7 @@ const joined = Effect.gen(function* () {
 
   story
     .expectExact(LoadPlayer)
-    .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: playing(0) }));
+    .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: playing(0), savedName: '' }));
 
   return story;
 });
@@ -44,7 +44,7 @@ describe('PlayPage', () => {
 
       story
         .expectExact(LoadPlayer)
-        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: notJoined }))
+        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: notJoined, savedName: '' }))
         .send(PlayPageMessage.UpdatedName({ value: '  Ada ' }))
         .send(PlayPageMessage.SubmittedJoinForm())
         .expectExact(JoinGame);
@@ -153,7 +153,20 @@ describe('PlayPage', () => {
     }),
   );
 
-  it.effect('asks the server again when a new game starts', () =>
+  it.effect('asks a new browser for a name, with nothing filled in', () =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(PlayPageNoDeps, {});
+
+      story
+        .expectExact(LoadPlayer)
+        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: notJoined, savedName: '' }));
+
+      assert.strictEqual(story.model.view?._tag, 'NotJoined');
+      assert.strictEqual(story.model.name, '');
+    }),
+  );
+
+  it.effect('asks the server again when a new game starts, and fills in the old name', () =>
     Effect.gen(function* () {
       const story = yield* joined;
 
@@ -166,10 +179,12 @@ describe('PlayPage', () => {
           PlayPageMessage.SucceededLoadPlayer({
             playerId: 'p1',
             view: PlayerView.cases.NotJoined.make({ gameId: 'g2' }),
+            savedName: 'Ada',
           }),
         );
 
       assert.strictEqual(story.model.view?._tag, 'NotJoined');
+      assert.strictEqual(story.model.name, 'Ada');
     }),
   );
 });
@@ -199,7 +214,7 @@ describe('PlayPage view', () => {
 
       scene
         .expectExact(LoadPlayer)
-        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: lastCard }))
+        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: lastCard, savedName: '' }))
         .expectMount(Swipe.TrackSwipe({ directions: ['left', 'right'], distance: 80 }))
         .click(Locator.and(Locator.tag('button'), Locator.text('← Slop', { exact: true })))
         .expectExact(SubmitAnswer)
@@ -236,7 +251,7 @@ describe('PlayPage view', () => {
 
       scene
         .expectExact(LoadPlayer)
-        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: playing(0) }))
+        .resolve(LoadPlayer, PlayPageMessage.SucceededLoadPlayer({ playerId: 'p1', view: playing(0), savedName: '' }))
         .expectMount(Swipe.TrackSwipe({ directions: ['left', 'right'], distance: 80 }))
         .expect(Locator.className('progress'))
         .toHaveText('Card 1 of 20')

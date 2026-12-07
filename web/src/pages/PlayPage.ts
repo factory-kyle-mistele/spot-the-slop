@@ -44,7 +44,8 @@ export const PlayPageModel = Schema.Struct({
 export type PlayPageModel = typeof PlayPageModel.Type;
 
 export const PlayPageMessage = UiSchema.TaggedEnum({
-  SucceededLoadPlayer: { playerId: Schema.String, view: PlayerView },
+  /** `savedName` is the name this browser last joined with, or empty. */
+  SucceededLoadPlayer: { playerId: Schema.String, view: PlayerView, savedName: Schema.String },
   FailedLoadPlayer: { reason: Schema.String },
   UpdatedName: { value: Schema.String },
   SubmittedJoinForm: {},
@@ -72,12 +73,14 @@ export class LoadPlayer extends Command.Service<LoadPlayer>()('play/LoadPlayer',
         Effect.gen(function* () {
           const playerId = yield* identity.playerId;
           const view = yield* api.player({ playerId });
+          const savedName = yield* identity.savedName;
 
-          return { playerId, view };
+          return { playerId, view, savedName };
         }).pipe(
           Effect.tapError((cause) => Effect.logWarning('loading the player failed', cause)),
           Effect.match({
-            onSuccess: ({ playerId, view }) => PlayPageMessage.SucceededLoadPlayer({ playerId, view }),
+            onSuccess: ({ playerId, view, savedName }) =>
+              PlayPageMessage.SucceededLoadPlayer({ playerId, view, savedName }),
             onFailure: () => PlayPageMessage.FailedLoadPlayer({ reason: unreachable }),
           }),
         );
@@ -92,9 +95,17 @@ export class JoinGame extends Command.Service<JoinGame>()('play/JoinGame', {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const api = yield* GameApi;
+      const identity = yield* PlayerIdentity;
+
+      // Not remembering the name only costs retyping it next game, so it never fails the join.
+      const remember = (name: string) =>
+        identity
+          .rememberName(name)
+          .pipe(Effect.catch((cause) => Effect.logWarning('remembering the name failed', cause)));
 
       return (request) =>
         api.join(request).pipe(
+          Effect.tap(() => remember(request.name)),
           Effect.tapError((cause) => Effect.logWarning('joining failed', cause)),
           Effect.match({
             onSuccess: (view) => PlayPageMessage.SucceededJoinGame({ view }),
@@ -339,7 +350,9 @@ export const PlayPageNoDeps = PlayPageDef.make({
     }).run(LoadPlayer.make()),
 
   update: {
-    SucceededLoadPlayer: ($, { playerId, view }) => $.evolve({ playerId, view, error: null }),
+    // A browser back after a new game gets the join form with its old name filled in.
+    SucceededLoadPlayer: ($, { playerId, view, savedName }) =>
+      $.evolve({ playerId, view, error: null, name: (name) => (name === '' ? savedName : name) }),
 
     FailedLoadPlayer: ($, { reason }) => $.evolve({ error: reason }),
 
